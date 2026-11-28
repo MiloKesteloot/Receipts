@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import StatsScreen from "@/app/(app)/stats";
 import { type GroupListResult, loadGroupList } from "@/lib/group-data";
@@ -347,5 +348,166 @@ describe("User Story 4.5 Task 1: Member balances card", () => {
     await fireEvent.press(screen.getByText("Try again"));
 
     expect(await screen.findByTestId("member-balance-u2")).toBeTruthy();
+  });
+});
+
+describe("User Story 4.5 Task 2: Fair-share card", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  /** Alice uploaded a finalized $30 receipt; Bob claimed $10, Alice $20. */
+  const FAIR_RECEIPTS: StatsReceipt[] = [
+    {
+      ...receipt("r1", "2026-11-02T12:00:00", 3000),
+      status: "finalized",
+      createdBy: "u1",
+    },
+  ];
+  const FAIR_PARTS: Partial<GroupStats> = {
+    members: [
+      { userId: "u1", displayName: "Alice" },
+      { userId: "u2", displayName: "Bob" },
+      { userId: "u3", displayName: "Cara" },
+    ],
+    items: [
+      { id: "i1", receiptId: "r1", name: "Milk", amountCents: 1000 },
+      { id: "i2", receiptId: "r1", name: "Eggs", amountCents: 2000 },
+    ],
+    claims: [
+      { itemId: "i1", userId: "u2" },
+      { itemId: "i2", userId: "u1" },
+    ],
+  };
+  const FAIR_STATS = statsOf(FAIR_RECEIPTS, FAIR_PARTS);
+
+  /**
+   * Gives the fair-share chart a width so its bars are drawn.
+   * @param screen Rendered Stats screen
+   * @returns The chart element
+   */
+  async function layoutChart(
+    screen: Awaited<ReturnType<typeof render>>
+  ): Promise<ReturnType<typeof screen.getByTestId>> {
+    const chart = await screen.findByTestId("fair-share-chart");
+    await fireEvent(chart, "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 200 } },
+    });
+    return chart;
+  }
+
+  it("US-4.5-T-2: shows a Fair share graph labeled group members by percent 0-100 with a consumed and a paid bar per member", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(FAIR_STATS);
+
+    const screen = await render(<StatsScreen />);
+
+    const card = await screen.findByTestId("fair-share-card");
+    expect(within(card).getByText("Fair share")).toBeTruthy();
+    expect(within(card).getByText("group members")).toBeTruthy();
+    expect(within(card).getByText("percent 0-100")).toBeTruthy();
+
+    const chart = await layoutChart(screen);
+    expect(chart.props.accessibilityLabel).toBe(
+      "Percent of expenses consumed and paid: Alice consumed 67%, paid 100%; Bob consumed 33%, paid 0%; Cara consumed 0%, paid 0%"
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("fair-share-consumed-u1")).toHaveTextContent(
+        "consumed 67%"
+      )
+    );
+    expect(screen.getByTestId("fair-share-paid-u1")).toHaveTextContent(
+      "paid 100%"
+    );
+    expect(screen.getByTestId("fair-share-consumed-u2")).toHaveTextContent(
+      "consumed 33%"
+    );
+    expect(screen.getByTestId("fair-share-paid-u2")).toHaveTextContent("paid 0%");
+    expect(screen.getByTestId("fair-share-name-u3")).toHaveTextContent("Cara");
+    expect(screen.getByTestId("fair-share-consumed-u3")).toHaveTextContent(
+      "consumed 0%"
+    );
+  });
+
+  it("US-4.5-T-2: the graph grows taller for a bigger group", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockImplementation(async (groupId) =>
+      groupId === "g1"
+        ? FAIR_STATS
+        : statsOf(FAIR_RECEIPTS, {
+            ...FAIR_PARTS,
+            members: [
+              { userId: "u1", displayName: "Alice" },
+              { userId: "u2", displayName: "Bob" },
+              { userId: "u3", displayName: "Cara" },
+              { userId: "u5", displayName: "Eve" },
+              { userId: "u6", displayName: "Finn" },
+              { userId: "u7", displayName: "Gus" },
+            ],
+          })
+    );
+
+    const screen = await render(<StatsScreen />);
+    const small = StyleSheet.flatten(
+      (await screen.findByTestId("fair-share-chart")).props.style
+    ).height as number;
+
+    await fireEvent.press(screen.getByTestId("stats-group-g2"));
+    await layoutChart(screen);
+    await waitFor(() =>
+      expect(screen.getByTestId("fair-share-name-u7")).toBeTruthy()
+    );
+    const large = StyleSheet.flatten(
+      screen.getByTestId("fair-share-chart").props.style
+    ).height as number;
+
+    expect(large).toBeGreaterThan(small);
+    expect(screen.getByTestId("fair-share-paid-u7")).toHaveTextContent("paid 0%");
+  });
+
+  it("US-4.5-T-2: a group with no receipts shows No receipts yet on the fair-share card", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(
+      statsOf([], { members: [{ userId: "u1", displayName: "Alice" }] })
+    );
+
+    const screen = await render(<StatsScreen />);
+
+    const card = await screen.findByTestId("fair-share-card");
+    expect(within(card).getByText("No receipts yet.")).toBeTruthy();
+    expect(screen.queryByTestId("fair-share-chart")).toBeNull();
+  });
+
+  it("US-4.5-T-2: a group with only submitted receipts shows No finalized receipts yet", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(
+      statsOf([receipt("r1", "2026-11-02T12:00:00", 1000)], {
+        members: [{ userId: "u1", displayName: "Alice" }],
+      })
+    );
+
+    const screen = await render(<StatsScreen />);
+
+    const card = await screen.findByTestId("fair-share-card");
+    expect(within(card).getByText("No finalized receipts yet.")).toBeTruthy();
+    expect(screen.queryByTestId("fair-share-chart")).toBeNull();
+  });
+
+  it("US-4.5-T-2: hides the card while showing the error, then shows it after retrying", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValueOnce({
+      status: "error",
+      message: "Network down",
+    }).mockResolvedValueOnce(FAIR_STATS);
+
+    const screen = await render(<StatsScreen />);
+
+    expect(await screen.findByText("Network down")).toBeTruthy();
+    expect(screen.queryByTestId("fair-share-card")).toBeNull();
+
+    await fireEvent.press(screen.getByText("Try again"));
+
+    expect(await screen.findByTestId("fair-share-chart")).toBeTruthy();
   });
 });
