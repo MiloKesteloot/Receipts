@@ -8,8 +8,8 @@
  */
 
 import { type ClaimableItem, isGuestClaimKey } from "@/lib/claims";
-import { computeFinalSplit } from "@/lib/finalize-split";
-import type { GroupStats } from "@/lib/group-stats";
+import { computeFinalSplit, type FinalSplit } from "@/lib/finalize-split";
+import type { GroupStats, StatsReceipt } from "@/lib/group-stats";
 import { computeSettlement, isOutstanding } from "@/lib/settlement";
 
 /** Name shown for a member who hasn't set a display name. */
@@ -85,16 +85,23 @@ function addDebt(
   debts.set(from, owed);
 }
 
+/** A finalized receipt and its split (items plus tax and tip). */
+export type SplitReceipt = {
+  receipt: StatsReceipt;
+  split: FinalSplit;
+};
+
 /**
- * Gross outstanding debts between people across the group's finalized
- * receipts. Each person's unconfirmed share is owed to the receipt's uploader.
+ * Splits each of the group's finalized receipts with `computeFinalSplit`.
+ * Receipts that can't be split (unclaimed items, invalid or too-large
+ * amounts) are left out. Shared by the balances and fair-share cards.
  * @param stats Shared Stats data
- * @returns Debts keyed by debtor, then creditor
+ * @returns One entry per finalized receipt that split successfully
  */
-function outstandingDebts(
-  stats: Pick<GroupStats, "receipts" | "items" | "claims" | "payments">
-): Map<string, Map<string, number>> {
-  const debts = new Map<string, Map<string, number>>();
+export function splitFinalizedReceipts(
+  stats: Pick<GroupStats, "receipts" | "items" | "claims">
+): SplitReceipt[] {
+  const results: SplitReceipt[] = [];
 
   for (const receipt of stats.receipts) {
     if (receipt.status !== "finalized") continue;
@@ -104,7 +111,6 @@ function outstandingDebts(
       .map((item) => ({ id: item.id, priceCents: item.amountCents }));
     const itemIds = new Set(items.map((item) => item.id));
     const claims = stats.claims.filter((claim) => itemIds.has(claim.itemId));
-    const payments = stats.payments.filter((p) => p.receiptId === receipt.id);
 
     let result;
     try {
@@ -120,7 +126,26 @@ function outstandingDebts(
     }
     if (result.status !== "ok") continue;
 
-    const settlement = computeSettlement(result.split, payments, receipt.createdBy);
+    results.push({ receipt, split: result.split });
+  }
+
+  return results;
+}
+
+/**
+ * Gross outstanding debts between people across the group's finalized
+ * receipts. Each person's unconfirmed share is owed to the receipt's uploader.
+ * @param stats Shared Stats data
+ * @returns Debts keyed by debtor, then creditor
+ */
+function outstandingDebts(
+  stats: Pick<GroupStats, "receipts" | "items" | "claims" | "payments">
+): Map<string, Map<string, number>> {
+  const debts = new Map<string, Map<string, number>>();
+
+  for (const { receipt, split } of splitFinalizedReceipts(stats)) {
+    const payments = stats.payments.filter((p) => p.receiptId === receipt.id);
+    const settlement = computeSettlement(split, payments, receipt.createdBy);
     for (const person of settlement.people) {
       if (!isOutstanding(person.status) || person.owesCents === 0) continue;
       if (isGuestClaimKey(person.userId)) continue;

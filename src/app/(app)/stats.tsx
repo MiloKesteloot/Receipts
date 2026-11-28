@@ -12,11 +12,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BOTTOM_TAB_CLEARANCE } from "@/components/bottom-tab-bar";
+import { FairShareCard } from "@/components/fair-share-card";
 import { MemberBalancesCard } from "@/components/member-balances-card";
 import {
   GroupSelector,
   SpendingOverTimeCard,
 } from "@/components/stats-cards";
+import { buildFairShare } from "@/lib/fair-share";
 import { type GroupSummary, loadGroupList } from "@/lib/group-data";
 import {
   buildSpendingOverTime,
@@ -113,6 +115,11 @@ export default function StatsScreen(): JSX.Element {
     [statsState]
   );
 
+  const fairShare = useMemo(
+    () => (statsState.status === "ok" ? buildFairShare(statsState.stats) : null),
+    [statsState]
+  );
+
   if (groupsError && !groups) {
     return (
       <View style={STYLES.center}>
@@ -172,7 +179,10 @@ export default function StatsScreen(): JSX.Element {
                 <Text style={STYLES.buttonText}>Try again</Text>
               </Pressable>
             </View>
-          ) : spending && memberBalances && statsState.status === "ok" ? (
+          ) : spending &&
+            memberBalances &&
+            fairShare &&
+            statsState.status === "ok" ? (
             <>
               <SpendingOverTimeCard
                 points={spending.points}
@@ -180,6 +190,10 @@ export default function StatsScreen(): JSX.Element {
               />
               <MemberBalancesCard
                 balances={memberBalances}
+                hasReceipts={statsState.stats.receipts.length > 0}
+              />
+              <FairShareCard
+                summary={fairShare}
                 hasReceipts={statsState.stats.receipts.length > 0}
               />
             </>
