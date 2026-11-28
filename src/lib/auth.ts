@@ -1,4 +1,4 @@
-import type { Provider, Session, SupabaseClient } from "@supabase/supabase-js";
+import type { AuthChangeEvent, Provider, Session, SupabaseClient } from "@supabase/supabase-js";
 
 /**
  * The parts of `supabase.auth` this app uses. Kept narrow so tests can pass a fake.
@@ -13,6 +13,7 @@ export type AuthClient = Pick<
   | "exchangeCodeForSession"
   | "setSession"
   | "updateUser"
+  | "resetPasswordForEmail"
   | "signOut"
 >;
 
@@ -24,6 +25,7 @@ export type AuthErrorCode =
   | "EMAIL_NOT_CONFIRMED"
   | "USER_EXISTS"
   | "CANCELLED"
+  | "PROVIDER_DISABLED"
   | "AUTH_ERROR";
 
 export type AuthResult =
@@ -44,6 +46,20 @@ export type AuthFailure = Extract<AuthResult, { success: false }>;
 export type OAuthProvider = Extract<Provider, "google" | "apple">;
 
 export type EmailMode = "sign-in" | "sign-up";
+
+/**
+ * Asks whether a provider is turned on in the Supabase project.
+ * Resolves null when that can't be told (offline, server error).
+ */
+export type CheckOAuthProvider = (provider: OAuthProvider) => Promise<boolean | null>;
+
+/**
+ * The parts of `fetch` the provider check uses. Kept narrow so tests can pass a fake.
+ */
+export type FetchLike = (
+  url: string,
+  init: { headers: Record<string, string> }
+) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
 
 /**
  * Opens the provider's sign-in page and resolves once it redirects back
@@ -85,6 +101,28 @@ const NOT_CONFIGURED: AuthFailure = {
   error: "NOT_CONFIGURED",
   message: "Add your Supabase URL and key to .env",
 };
+
+/**
+ * Display names for providers, used in messages.
+ */
+const PROVIDER_LABELS: Record<OAuthProvider, string> = {
+  google: "Google",
+  apple: "Apple",
+};
+
+/**
+ * Failure for a provider that is turned off in the Supabase project.
+ * @param provider Provider that is off, or undefined when Supabase didn't say
+ * @returns Failure result
+ */
+function providerDisabled(provider?: OAuthProvider): AuthFailure {
+  const method = provider ? `${PROVIDER_LABELS[provider]} sign-in` : "This sign-in method";
+  return {
+    success: false,
+    error: "PROVIDER_DISABLED",
+    message: `${method} isn't turned on yet. Sign in with email for now.`,
+  };
+}
 
 /**
  * Whether there is a signed-in user. Drives the route guards.
@@ -167,6 +205,21 @@ export function toAuthFailure(error: unknown): AuthFailure {
         error: "INVALID_PASSWORD",
         message: "Choose a stronger password",
       };
+    case "same_password":
+      return {
+        success: false,
+        error: "INVALID_PASSWORD",
+        message: "Choose a password different from your old one",
+      };
+    case "over_email_send_rate_limit":
+      return {
+        success: false,
+        error: "AUTH_ERROR",
+        message: "Too many emails sent. Wait a few minutes and try again",
+      };
+  }
+  if (typeof message === "string" && /provider is not enabled/i.test(message)) {
+    return providerDisabled();
   }
   return {
     success: false,
@@ -373,20 +426,77 @@ async function exchangeCode(client: AuthClient, code: string): Promise<AuthResul
 }
 
 /**
+ * Reads whether a provider is on from Supabase's `GET /auth/v1/settings` body.
+ * @param settings Parsed response body
+ * @param provider "google" or "apple"
+ * @returns True or false, or null when the body isn't the expected shape
+ */
+export function isOAuthProviderEnabled(
+  settings: unknown,
+  provider: OAuthProvider
+): boolean | null {
+  const external = (settings as { external?: unknown } | null)?.external;
+  if (typeof external !== "object" || external === null) return null;
+  const enabled = (external as Record<string, unknown>)[provider];
+  return typeof enabled === "boolean" ? enabled : null;
+}
+
+/**
+ * Asks the Supabase project whether a provider is turned on.
+ * @param fetchImpl `fetch`, or a fake in tests
+ * @param supabaseUrl Project URL
+ * @param apiKey Publishable key
+ * @param provider "google" or "apple"
+ * @returns True or false, or null when the answer couldn't be read
+ */
+export async function fetchOAuthProviderEnabled(
+  fetchImpl: FetchLike,
+  supabaseUrl: string,
+  apiKey: string,
+  provider: OAuthProvider
+): Promise<boolean | null> {
+  try {
+    const response = await fetchImpl(`${supabaseUrl.replace(/\/+$/, "")}/auth/v1/settings`, {
+      headers: { apikey: apiKey },
+    });
+    if (!response.ok) return null;
+    return isOAuthProviderEnabled(await response.json(), provider);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Signs in through the provider's web page (Google everywhere, Apple off iOS).
+ * `signInWithOAuth` only builds a URL, so a provider that is turned off would
+ * otherwise show up as a raw error page in the browser; `checkProvider` catches
+ * that first.
  * @param client Supabase auth client
  * @param provider "google" or "apple"
  * @param redirectUrl Deep link back into the app; must be allow-listed in Supabase
  * @param openAuthSession Opens the browser and waits for the redirect
+ * @param checkProvider Optional check that the provider is turned on; only a
+ *   clear "no" stops sign-in
  * @returns Result with the new session
  */
 export async function signInWithOAuthProvider(
   client: AuthClient | null,
   provider: OAuthProvider,
   redirectUrl: string,
-  openAuthSession: OpenAuthSession
+  openAuthSession: OpenAuthSession,
+  checkProvider?: CheckOAuthProvider
 ): Promise<AuthResult> {
   if (!client) return NOT_CONFIGURED;
+
+  if (checkProvider) {
+    let enabled: boolean | null = null;
+    try {
+      enabled = await checkProvider(provider);
+    } catch {
+      // Can't tell, so let the browser try.
+    }
+    if (enabled === false) return providerDisabled(provider);
+  }
 
   try {
     const { data, error } = await client.signInWithOAuth({
@@ -530,23 +640,136 @@ export async function signOut(client: AuthClient | null): Promise<AuthResult> {
 }
 
 /**
- * Calls `onChange` with the current session now and whenever it changes
- * (sign-in, sign-out, token refresh).
+ * Shown after a reset email is requested. It never says whether an account
+ * exists, and reminds the user that the PKCE link only works on this device.
+ */
+export const RESET_EMAIL_SENT_MESSAGE =
+  "If there's an account for that email, we sent a link to reset your password. Open it on this device.";
+
+/**
+ * Emails a password reset link (US 4.10). Opening the link signs the user in
+ * for the reset and Supabase reports a `PASSWORD_RECOVERY` event.
  * @param client Supabase auth client
- * @param onChange Receives the latest session
+ * @param email Email address as typed
+ * @param redirectTo Deep link the email link opens; must be allow-listed in Supabase
+ * @returns Result with a check-your-email message
+ */
+export async function requestPasswordReset(
+  client: AuthClient | null,
+  email: string,
+  redirectTo: string
+): Promise<AuthResult> {
+  if (!client) return NOT_CONFIGURED;
+  if (!EMAIL_PATTERN.test(email.trim())) {
+    return {
+      success: false,
+      error: "INVALID_EMAIL",
+      message: "Enter a valid email address",
+    };
+  }
+  try {
+    const { error } = await client.resetPasswordForEmail(email.trim(), { redirectTo });
+    if (error) return toAuthFailure(error);
+    return { success: true, session: null, message: RESET_EMAIL_SENT_MESSAGE };
+  } catch (error) {
+    return toAuthFailure(error);
+  }
+}
+
+/**
+ * Checks a new password and its confirmation before contacting Supabase.
+ * @param password New password as typed
+ * @param confirmation The same password typed again
+ * @returns A failure to show, or null when the input looks valid
+ */
+export function validateNewPassword(password: string, confirmation: string): AuthFailure | null {
+  if (!password) {
+    return { success: false, error: "INVALID_PASSWORD", message: "Enter a new password" };
+  }
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return {
+      success: false,
+      error: "INVALID_PASSWORD",
+      message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
+    };
+  }
+  if (password !== confirmation) {
+    return { success: false, error: "INVALID_PASSWORD", message: "Passwords don't match" };
+  }
+  return null;
+}
+
+/**
+ * Sets a new password for the signed-in user (after opening a reset link).
+ * @param client Supabase auth client
+ * @param password New password
+ * @param confirmation The same password typed again
+ * @returns Result; success means the new password is saved
+ */
+export async function updatePassword(
+  client: AuthClient | null,
+  password: string,
+  confirmation: string
+): Promise<AuthResult> {
+  if (!client) return NOT_CONFIGURED;
+  const invalid = validateNewPassword(password, confirmation);
+  if (invalid) return invalid;
+  try {
+    const { error } = await client.updateUser({ password });
+    if (error) return toAuthFailure(error);
+    return { success: true, session: null, message: "Password updated" };
+  } catch (error) {
+    return toAuthFailure(error);
+  }
+}
+
+/**
+ * Whether an auth event means a password reset link was just opened.
+ * @param event Supabase auth event
+ * @returns True for `PASSWORD_RECOVERY`
+ */
+export function isPasswordRecovery(event: AuthChangeEvent | null | undefined): boolean {
+  return event === "PASSWORD_RECOVERY";
+}
+
+/** Which top-level routes are open. */
+export type AuthRouteGuards = { app: boolean; signIn: boolean; resetPassword: boolean };
+
+/**
+ * Decides which top-level routes the root layout allows. While a reset link
+ * is being used the user is signed in, but only the new-password screen is
+ * open until they save a password or cancel.
+ * @param signedIn Whether there is a session
+ * @param recoveringPassword Whether a reset link was opened and not finished
+ * @returns Guards for the app, sign-in, and reset-password routes
+ */
+export function authRouteGuards(signedIn: boolean, recoveringPassword: boolean): AuthRouteGuards {
+  return {
+    app: signedIn && !recoveringPassword,
+    signIn: !signedIn,
+    resetPassword: signedIn && recoveringPassword,
+  };
+}
+
+/**
+ * Calls `onChange` with the current session now and whenever it changes
+ * (sign-in, sign-out, token refresh, password recovery).
+ * @param client Supabase auth client
+ * @param onChange Receives the latest session and the Supabase event (none
+ *   when Supabase isn't configured)
  * @returns Function that stops listening
  */
 export function watchSession(
   client: AuthClient | null,
-  onChange: (session: Session | null) => void
+  onChange: (session: Session | null, event?: AuthChangeEvent) => void
 ): () => void {
   if (!client) {
     onChange(null);
     return () => {};
   }
   // Supabase fires INITIAL_SESSION straight away with the stored session.
-  const { data } = client.onAuthStateChange((_event, session) => {
-    onChange(session);
+  const { data } = client.onAuthStateChange((event, session) => {
+    onChange(session, event);
   });
   return () => data.subscription.unsubscribe();
 }

@@ -8,7 +8,7 @@ import { JSX } from "react/jsx-runtime";
 
 import * as auth from "./auth";
 import { unregisterThisDevice } from "./push-notifications";
-import { SUPABASE } from "./supabase";
+import { SUPABASE, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./supabase";
 
 type AuthContextValue = {
   session: Session | null;
@@ -24,6 +24,12 @@ type AuthContextValue = {
   signInWithApple: () => Promise<auth.AuthResult>;
   updateDisplayName: (displayName: string) => Promise<auth.AuthResult>;
   signOut: () => Promise<auth.AuthResult>;
+  // Forgot password (US 4.10). True after a reset link is opened, until the
+  // new password is saved or the reset is cancelled.
+  isRecoveringPassword: boolean;
+  requestPasswordReset: (email: string) => Promise<auth.AuthResult>;
+  updatePassword: (password: string, confirmation: string) => Promise<auth.AuthResult>;
+  cancelPasswordReset: () => Promise<auth.AuthResult>;
 };
 
 /**
@@ -37,8 +43,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const CLIENT = SUPABASE?.auth ?? null;
 
 /**
- * Deep link OAuth providers and confirmation emails send users back to. Add it
- * to Supabase → Authentication → URL Configuration → Redirect URLs.
+ * Deep link OAuth providers, confirmation emails and password reset emails
+ * send users back to. Add it to Supabase → Authentication → URL
+ * Configuration → Redirect URLs.
  * @returns e.g. `receipts://sign-in`, or `exp://…/--/sign-in` in Expo Go
  */
 function redirectUrl(): string {
@@ -56,6 +63,23 @@ function openAuthSession(url: string, returnUrl: string): ReturnType<auth.OpenAu
 }
 
 /**
+ * Asks Supabase whether a provider is turned on, so a disabled one shows a
+ * message instead of an error page in the browser.
+ * @param provider "google" or "apple"
+ * @returns True or false, or null when it can't tell (or `.env` has no keys)
+ */
+function checkProvider(provider: auth.OAuthProvider): Promise<boolean | null> {
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) return Promise.resolve(null);
+  return auth.fetchOAuthProviderEnabled(fetch, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, provider);
+}
+
+/**
+ * The provider check, or undefined when `.env` has no Supabase keys.
+ */
+const providerCheck: auth.CheckOAuthProvider | undefined =
+  SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY ? checkProvider : undefined;
+
+/**
  * Shows the native Sign in with Apple sheet.
  * @returns Apple's credential
  */
@@ -68,17 +92,38 @@ function requestAppleCredential(): ReturnType<auth.RequestAppleCredential> {
 /**
  * The value AuthProvider shares; actions are bound to the real Supabase client.
  */
-const ACTIONS: Omit<AuthContextValue, "session" | "isLoading" | "updateDisplayName"> = {
+const ACTIONS: Omit<
+  AuthContextValue,
+  | "session"
+  | "isLoading"
+  | "updateDisplayName"
+  | "isRecoveringPassword"
+  | "updatePassword"
+  | "cancelPasswordReset"
+> = {
+  requestPasswordReset: (email) => auth.requestPasswordReset(CLIENT, email, redirectUrl()),
   signInWithEmail: (email, password) => auth.signInWithEmail(CLIENT, email, password),
   signUpWithEmail: (email, password, displayName) =>
     auth.signUpWithEmail(CLIENT, email, password, redirectUrl(), displayName),
   signInWithGoogle: () =>
-    auth.signInWithOAuthProvider(CLIENT, "google", redirectUrl(), openAuthSession),
+    auth.signInWithOAuthProvider(
+      CLIENT,
+      "google",
+      redirectUrl(),
+      openAuthSession,
+      providerCheck
+    ),
   // Native sheet on iOS; Apple's web sign-in on Android and web.
   signInWithApple: () =>
     Platform.OS === "ios"
       ? auth.signInWithAppleNative(CLIENT, requestAppleCredential)
-      : auth.signInWithOAuthProvider(CLIENT, "apple", redirectUrl(), openAuthSession),
+      : auth.signInWithOAuthProvider(
+          CLIENT,
+          "apple",
+          redirectUrl(),
+          openAuthSession,
+          providerCheck
+        ),
   // Drop this phone's push token first, so the next account on it doesn't
   // get this one's Pay me pushes (US 3.5).
   signOut: async () => {
@@ -96,12 +141,16 @@ const ACTIONS: Omit<AuthContextValue, "session" | "isLoading" | "updateDisplayNa
 export function AuthProvider({ children }: { children: ReactNode }): JSX.Element {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRecoveringPassword, setIsRecoveringPassword] = useState(false);
 
   useEffect(
     () =>
-      auth.watchSession(CLIENT, (next) => {
+      auth.watchSession(CLIENT, (next, event) => {
         setSession(next);
         setIsLoading(false);
+        // Opening a reset link signs the user in for the reset (US 4.10).
+        if (auth.isPasswordRecovery(event)) setIsRecoveringPassword(true);
+        if (!next) setIsRecoveringPassword(false);
       }),
     []
   );
@@ -161,8 +210,43 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
     return result;
   }
 
+  /**
+   * Saves the new password from a reset link, then lets the app open.
+   * @param password New password
+   * @param confirmation The same password typed again
+   * @returns Auth result from Supabase
+   */
+  async function updatePassword(
+    password: string,
+    confirmation: string
+  ): Promise<auth.AuthResult> {
+    const result = await auth.updatePassword(CLIENT, password, confirmation);
+    if (result.success) setIsRecoveringPassword(false);
+    return result;
+  }
+
+  /**
+   * Abandons a password reset by signing out of the reset session.
+   * @returns Auth result from signing out
+   */
+  async function cancelPasswordReset(): Promise<auth.AuthResult> {
+    const result = await ACTIONS.signOut();
+    setIsRecoveringPassword(false);
+    return result;
+  }
+
   return (
-    <AuthContext.Provider value={{ session, isLoading, ...ACTIONS, updateDisplayName }}>
+    <AuthContext.Provider
+      value={{
+        session,
+        isLoading,
+        ...ACTIONS,
+        updateDisplayName,
+        isRecoveringPassword,
+        updatePassword,
+        cancelPasswordReset,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
