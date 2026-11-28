@@ -81,6 +81,7 @@ const RECEIPTS: Row[] = [
     tip_cents: 0,
     status: "submitted",
     created_at: "2026-11-02T12:00:00",
+    created_by: "u1",
   },
   {
     id: "r2",
@@ -91,6 +92,7 @@ const RECEIPTS: Row[] = [
     tip_cents: 100,
     status: "finalized",
     created_at: "2026-11-05T12:00:00",
+    created_by: "u2",
   },
   {
     id: "r3",
@@ -138,8 +140,52 @@ function receipt(id: string, createdAt: string, totalCents: number): StatsReceip
     tipCents: 0,
     status: "submitted",
     createdAt,
+    createdBy: "u1",
   };
 }
+
+/** Members of the chosen group (g1) and another group. */
+const MEMBERS: Row[] = [
+  { group_id: "g1", user_id: "u1" },
+  { group_id: "g1", user_id: "u2" },
+  { group_id: "g2", user_id: "u9" },
+];
+
+/** Profiles; u2 has no display name. */
+const PROFILES: Row[] = [
+  { id: "u1", display_name: "Alice" },
+  { id: "u2", display_name: null },
+];
+
+/** Claims on the items above, including a guest and a row with no claimant. */
+const CLAIMS: Row[] = [
+  { item_id: "i1", user_id: "u2", guest_name: null },
+  { item_id: "i2", user_id: null, guest_name: " Casey " },
+  { item_id: "i2", user_id: null, guest_name: null },
+  { item_id: "i4", user_id: "u9", guest_name: null },
+];
+
+/** Payments on the finalized receipt r2, plus one with an unknown state. */
+const PAYMENTS: Row[] = [
+  {
+    receipt_id: "r2",
+    payer_key: "u1",
+    state: "paid",
+    marked_paid_at: "2026-11-06T12:00:00",
+    responded_at: null,
+  },
+  { receipt_id: "r2", payer_key: "u3", state: "weird" },
+];
+
+/** Every table `loadGroupStats` reads, for US 4.5 tests. */
+const ALL_TABLES: Record<string, Row[]> = {
+  receipts: RECEIPTS,
+  receipt_items: ITEMS,
+  group_members: MEMBERS,
+  profiles: PROFILES,
+  item_claims: CLAIMS,
+  receipt_payments: PAYMENTS,
+};
 
 describe("User Story 4.1 Task 1: loadGroupStats", () => {
   it("US-4.1-T-1: returns the group's submitted and finalized receipts with their items and leaves out drafts", async () => {
@@ -164,6 +210,7 @@ describe("User Story 4.1 Task 1: loadGroupStats", () => {
       tipCents: 100,
       status: "finalized",
       createdAt: "2026-11-05T12:00:00",
+      createdBy: "u2",
     });
     assert.deepEqual(result.stats.items, [
       { id: "i1", receiptId: "r1", name: "Milk", amountCents: 500 },
@@ -181,8 +228,11 @@ describe("User Story 4.1 Task 1: loadGroupStats", () => {
 
     const result = await loadGroupStats("g1", { client });
 
-    assert.deepEqual(result, { status: "ok", stats: { receipts: [], items: [] } });
-    assert.equal(calls.length, 1);
+    assert.deepEqual(result, {
+      status: "ok",
+      stats: { receipts: [], items: [], members: [], claims: [], payments: [] },
+    });
+    assert.ok(!calls.some((call) => call.startsWith("receipt_items.")));
   });
 
   it("US-4.1-T-1: returns an error message when Supabase returns an error", async () => {
@@ -212,6 +262,64 @@ describe("User Story 4.1 Task 1: loadGroupStats", () => {
 
     assert.deepEqual(result, { status: "error", message: NOT_CONFIGURED });
   });
+});
+
+describe("User Story 4.5 Task 1: loadGroupStats member data", () => {
+  it("US-4.5-T-1: returns the group's members, item claims, and finalized receipts' payments", async () => {
+    const { client, calls } = fakeClient(ALL_TABLES);
+
+    const result = await loadGroupStats("g1", { client });
+
+    assert.equal(result.status, "ok");
+    if (result.status !== "ok") return;
+    assert.deepEqual(result.stats.members, [
+      { userId: "u1", displayName: "Alice" },
+      { userId: "u2", displayName: null },
+    ]);
+    assert.deepEqual(result.stats.claims, [
+      { itemId: "i1", userId: "u2" },
+      { itemId: "i2", userId: "guest:casey", guestName: "Casey" },
+    ]);
+    assert.deepEqual(result.stats.payments, [
+      {
+        receiptId: "r2",
+        payerKey: "u1",
+        state: "paid",
+        markedPaidAt: "2026-11-06T12:00:00",
+        respondedAt: null,
+      },
+    ]);
+    assert.deepEqual(
+      result.stats.receipts.map((r) => r.createdBy),
+      ["u1", "u2"]
+    );
+    assert.ok(calls.includes("group_members.select(user_id).eq(group_id,g1)"));
+  });
+
+  it("US-4.5-T-1: skips the payments query when no receipt is finalized", async () => {
+    const { client, calls } = fakeClient({
+      ...ALL_TABLES,
+      receipts: [RECEIPTS[0]],
+    });
+
+    const result = await loadGroupStats("g1", { client });
+
+    assert.equal(result.status, "ok");
+    assert.ok(!calls.some((call) => call.startsWith("receipt_payments.")));
+  });
+
+  for (const table of ["group_members", "profiles", "item_claims", "receipt_payments"]) {
+    it(`US-4.5-T-1: returns an error message when reading ${table} fails`, async () => {
+      const { client } = fakeClient(ALL_TABLES, { errorTable: table });
+
+      const result = await loadGroupStats("g1", { client });
+
+      assert.deepEqual(result, {
+        status: "error",
+        message: `Failed to read ${table}`,
+      });
+    });
+  }
 });
 
 describe("User Story 4.1 Task 1: buildSpendingOverTime", () => {

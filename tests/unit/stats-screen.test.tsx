@@ -1,10 +1,16 @@
 /* eslint-disable @typescript-eslint/naming-convention -- mirrors route/auth mock shapes */
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 
 import StatsScreen from "@/app/(app)/stats";
 import { type GroupListResult, loadGroupList } from "@/lib/group-data";
 import {
+  type GroupStats,
   type GroupStatsResult,
   loadGroupStats,
   type StatsReceipt,
@@ -74,16 +80,31 @@ function receipt(id: string, createdAt: string, totalCents: number): StatsReceip
     tipCents: 0,
     status: "submitted",
     createdAt,
+    createdBy: "u1",
   };
 }
 
 /**
  * Wraps receipts in an ok `loadGroupStats` result.
  * @param receipts Posted receipts
+ * @param extra Other stats fields (members, items, claims, payments)
  * @returns The result
  */
-function statsOf(receipts: StatsReceipt[]): GroupStatsResult {
-  return { status: "ok", stats: { receipts, items: [] } };
+function statsOf(
+  receipts: StatsReceipt[],
+  extra: Partial<GroupStats> = {}
+): GroupStatsResult {
+  return {
+    status: "ok",
+    stats: {
+      receipts,
+      items: [],
+      members: [],
+      claims: [],
+      payments: [],
+      ...extra,
+    },
+  };
 }
 
 describe("User Story 4.1 Task 1: Stats tab", () => {
@@ -159,7 +180,8 @@ describe("User Story 4.1 Task 1: Stats tab", () => {
 
     await fireEvent.press(screen.getByText("Try again"));
 
-    expect(await screen.findByText("No receipts yet.")).toBeTruthy();
+    const card = await screen.findByTestId("spending-over-time-card");
+    expect(within(card).getByText("No receipts yet.")).toBeTruthy();
     expect(MOCK_LOAD_GROUP_STATS).toHaveBeenCalledTimes(2);
   });
 
@@ -212,10 +234,118 @@ describe("User Story 4.1 Task 1: Stats tab", () => {
 
     const screen = await render(<StatsScreen />);
 
-    expect(await screen.findByText("No receipts yet.")).toBeTruthy();
+    const card = await screen.findByTestId("spending-over-time-card");
+    expect(within(card).getByText("No receipts yet.")).toBeTruthy();
     expect(screen.getByTestId("stats-total-spent").props.children).toBe(
       "$0.00"
     );
     expect(screen.queryByTestId("spending-over-time-chart")).toBeNull();
+  });
+});
+
+describe("User Story 4.5 Task 1: Member balances card", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  /** Alice uploaded a finalized $30 receipt; Bob claimed $10 of it. */
+  const MEMBER_STATS = statsOf(
+    [
+      {
+        ...receipt("r1", "2026-11-02T12:00:00", 3000),
+        status: "finalized",
+        createdBy: "u1",
+      },
+    ],
+    {
+      members: [
+        { userId: "u1", displayName: "Alice" },
+        { userId: "u2", displayName: "Bob" },
+        { userId: "u3", displayName: "Cara" },
+      ],
+      items: [
+        { id: "i1", receiptId: "r1", name: "Milk", amountCents: 1000 },
+        { id: "i2", receiptId: "r1", name: "Eggs", amountCents: 2000 },
+      ],
+      claims: [
+        { itemId: "i1", userId: "u2" },
+        { itemId: "i2", userId: "u1" },
+      ],
+    }
+  );
+
+  it("US-4.5-T-1: shows one row per member with what they paid, what they owe, and who they owe", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(MEMBER_STATS);
+
+    const screen = await render(<StatsScreen />);
+
+    const card = await screen.findByTestId("member-balances-card");
+    expect(within(card).getByText("Member balances")).toBeTruthy();
+
+    const alice = screen.getByTestId("member-balance-u1");
+    expect(within(alice).getByText("Alice")).toBeTruthy();
+    expect(within(alice).getByText("$30.00")).toBeTruthy();
+    expect(within(alice).getByText("All settled up")).toBeTruthy();
+
+    const bob = screen.getByTestId("member-balance-u2");
+    expect(within(bob).getByText("Bob")).toBeTruthy();
+    expect(within(bob).getByText("$10.00")).toBeTruthy();
+    expect(screen.getByTestId("member-debt-u2-u1")).toHaveTextContent(
+      "→ Alice  $10.00"
+    );
+
+    const cara = screen.getByTestId("member-balance-u3");
+    expect(within(cara).getAllByText("$0.00")).toHaveLength(2);
+    expect(within(cara).getByText("All settled up")).toBeTruthy();
+  });
+
+  it("US-4.5-T-1: shows the selected group's members after switching groups", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockImplementation(async (groupId) =>
+      groupId === "g1"
+        ? MEMBER_STATS
+        : statsOf([receipt("r2", "2026-11-04T12:00:00", 500)], {
+            members: [{ userId: "u7", displayName: "Dana" }],
+          })
+    );
+
+    const screen = await render(<StatsScreen />);
+    await screen.findByTestId("member-balance-u2");
+
+    await fireEvent.press(screen.getByTestId("stats-group-g2"));
+
+    expect(await screen.findByTestId("member-balance-u7")).toBeTruthy();
+    expect(screen.queryByTestId("member-balance-u2")).toBeNull();
+  });
+
+  it("US-4.5-T-1: a group with no receipts shows No receipts yet on the member balances card", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(
+      statsOf([], { members: [{ userId: "u1", displayName: "Alice" }] })
+    );
+
+    const screen = await render(<StatsScreen />);
+
+    const card = await screen.findByTestId("member-balances-card");
+    expect(within(card).getByText("No receipts yet.")).toBeTruthy();
+    expect(screen.queryByTestId("member-balance-u1")).toBeNull();
+  });
+
+  it("US-4.5-T-1: hides the card and shows the error with a retry button when loading fails, then shows it after retrying", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValueOnce({
+      status: "error",
+      message: "Failed to read item_claims",
+    }).mockResolvedValueOnce(MEMBER_STATS);
+
+    const screen = await render(<StatsScreen />);
+
+    expect(await screen.findByText("Failed to read item_claims")).toBeTruthy();
+    expect(screen.queryByTestId("member-balances-card")).toBeNull();
+
+    await fireEvent.press(screen.getByText("Try again"));
+
+    expect(await screen.findByTestId("member-balance-u2")).toBeTruthy();
   });
 });
