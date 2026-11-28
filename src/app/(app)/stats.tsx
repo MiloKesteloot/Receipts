@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BOTTOM_TAB_CLEARANCE } from "@/components/bottom-tab-bar";
+import { MemberBalancesCard } from "@/components/member-balances-card";
 import {
   GroupSelector,
   SpendingOverTimeCard,
@@ -23,6 +24,7 @@ import {
   loadGroupStats,
   totalSpentCents,
 } from "@/lib/group-stats";
+import { buildMemberBalances } from "@/lib/member-balances";
 import { palette } from "@/lib/palette";
 import { supabase } from "@/lib/supabase";
 
@@ -105,6 +107,12 @@ export default function StatsScreen(): JSX.Element {
     };
   }, [statsState]);
 
+  const memberBalances = useMemo(
+    () =>
+      statsState.status === "ok" ? buildMemberBalances(statsState.stats) : null,
+    [statsState]
+  );
+
   if (groupsError && !groups) {
     return (
       <View style={STYLES.center}>
@@ -164,11 +172,17 @@ export default function StatsScreen(): JSX.Element {
                 <Text style={STYLES.buttonText}>Try again</Text>
               </Pressable>
             </View>
-          ) : spending ? (
-            <SpendingOverTimeCard
-              points={spending.points}
-              totalCents={spending.totalCents}
-            />
+          ) : spending && memberBalances && statsState.status === "ok" ? (
+            <>
+              <SpendingOverTimeCard
+                points={spending.points}
+                totalCents={spending.totalCents}
+              />
+              <MemberBalancesCard
+                balances={memberBalances}
+                hasReceipts={statsState.stats.receipts.length > 0}
+              />
+            </>
           ) : null}
         </>
       )}

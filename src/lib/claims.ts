@@ -103,7 +103,7 @@ export function isGuestClaimKey(key: string): boolean {
  * @param row.guest_name The guest who claimed it, if any
  * @returns The claim, or null if the row has no claimant
  */
-function toItemClaim(row: StoredClaim): ItemClaim | null {
+export function toItemClaim(row: StoredClaim): ItemClaim | null {
   if (typeof row.user_id === "string" && row.user_id !== "") {
     return { itemId: row.item_id, userId: row.user_id };
   }
