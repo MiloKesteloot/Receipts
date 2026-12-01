@@ -14,6 +14,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BOTTOM_TAB_CLEARANCE } from "@/components/bottom-tab-bar";
 import { FairShareCard } from "@/components/fair-share-card";
 import { MemberBalancesCard } from "@/components/member-balances-card";
+import { MostPurchasedCard } from "@/components/most-purchased-card";
+import { SpendingTrendsCard } from "@/components/spending-trends-card";
 import {
   CategoryBreakdownCard,
   StoreSpendingCard,
@@ -31,6 +33,7 @@ import {
   totalSpentCents,
 } from "@/lib/group-stats";
 import { buildMemberBalances } from "@/lib/member-balances";
+import { buildMostPurchased } from "@/lib/most-purchased";
 import { palette } from "@/lib/palette";
 import {
   buildCategoryBreakdown,
@@ -123,6 +126,12 @@ export default function StatsScreen(): JSX.Element {
     [statsState]
   );
 
+  const mostPurchased = useMemo(
+    () =>
+      statsState.status === "ok" ? buildMostPurchased(statsState.stats.items) : null,
+    [statsState]
+  );
+
   const breakdowns = useMemo(
     () =>
       statsState.status === "ok"
@@ -200,6 +209,7 @@ export default function StatsScreen(): JSX.Element {
             </View>
           ) : spending &&
             memberBalances &&
+            mostPurchased &&
             breakdowns &&
             fairShare &&
             statsState.status === "ok" ? (
@@ -208,6 +218,8 @@ export default function StatsScreen(): JSX.Element {
                 points={spending.points}
                 totalCents={spending.totalCents}
               />
+              <SpendingTrendsCard receipts={statsState.stats.receipts} />
+              <MostPurchasedCard items={mostPurchased} />
               <CategoryBreakdownCard breakdown={breakdowns.categories} />
               <StoreSpendingCard stores={breakdowns.stores} />
               <MemberBalancesCard
