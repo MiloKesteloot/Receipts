@@ -202,8 +202,9 @@ describe("User Story 4.1 Task 1: Stats tab", () => {
     expect(screen.getByTestId("stats-total-spent").props.children).toBe(
       "$39.25"
     );
-    expect(screen.getByText("money spent")).toBeTruthy();
-    expect(screen.getByText("receipt date")).toBeTruthy();
+    const lineCard = screen.getByTestId("spending-over-time-card");
+    expect(within(lineCard).getByText("money spent")).toBeTruthy();
+    expect(within(lineCard).getByText("receipt date")).toBeTruthy();
 
     const chart = screen.getByTestId("spending-over-time-chart");
     expect(chart.props.accessibilityLabel).toBe(
@@ -509,5 +510,195 @@ describe("User Story 4.5 Task 2: Fair-share card", () => {
     await fireEvent.press(screen.getByText("Try again"));
 
     expect(await screen.findByTestId("fair-share-chart")).toBeTruthy();
+  });
+});
+
+describe("User Story 4.1 Task 2: Spending trends and most-purchased cards", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  /**
+   * Timestamp `days` days before now, so receipts always fall in the graph's
+   * recent range whatever today's date is.
+   * @param days How many days ago
+   * @returns ISO timestamp
+   */
+  function daysAgo(days: number): string {
+    const date = new Date();
+    date.setDate(date.getDate() - days);
+    return date.toISOString();
+  }
+
+  /**
+   * Builds receipt items named `Item 1`..`Item N`, priced so `Item 1` is the
+   * most expensive.
+   * @param count Number of distinct items
+   * @returns The items
+   */
+  function manyItems(count: number) {
+    return Array.from({ length: count }, (_, i) => ({
+      id: `i${i + 1}`,
+      receiptId: "r1",
+      name: `Item ${i + 1}`,
+      amountCents: (count - i) * 100,
+    }));
+  }
+
+  /**
+   * Gives a chart a width so it draws its bars.
+   * @param chart The chart's plot view
+   */
+  async function layOut(chart: Parameters<typeof fireEvent>[0]) {
+    await fireEvent(chart, "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 200 } },
+    });
+  }
+
+  it("US-4.1-T-2: shows a Spending trends bar graph labeled money spent by month, and switches to week and year", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(
+      statsOf([
+        receipt("r1", daysAgo(0), 2000),
+        receipt("r2", daysAgo(40), 1000),
+      ])
+    );
+
+    const screen = await render(<StatsScreen />);
+    const card = await screen.findByTestId("spending-trends-card");
+
+    expect(within(card).getByText("Spending trends")).toBeTruthy();
+    expect(within(card).getByText("Last 12 months")).toBeTruthy();
+    expect(within(card).getByText("money spent")).toBeTruthy();
+    expect(within(card).getByText("month")).toBeTruthy();
+    expect(
+      screen.getByTestId("trends-period-month").props.accessibilityState
+    ).toEqual({ selected: true });
+
+    const chart = within(card).getByTestId("spending-bar-chart");
+    expect(chart.props.accessibilityLabel).toMatch(/^Money spent by month: /);
+    expect(chart.props.accessibilityLabel.split(", ")).toHaveLength(12);
+    // The latest period (this month) is shown in the readout first.
+    expect(within(card).getByTestId("trends-readout")).toHaveTextContent(
+      /\$20\.00$/
+    );
+
+    await fireEvent.press(screen.getByTestId("trends-period-week"));
+    expect(within(card).getByText("week")).toBeTruthy();
+    expect(within(card).getByText("Last 12 weeks")).toBeTruthy();
+    expect(
+      within(card).getByTestId("spending-bar-chart").props.accessibilityLabel
+    ).toMatch(/^Money spent by week: Week of /);
+
+    await fireEvent.press(screen.getByTestId("trends-period-year"));
+    expect(within(card).getByText("year")).toBeTruthy();
+    expect(
+      screen.getByTestId("trends-period-year").props.accessibilityState
+    ).toEqual({ selected: true });
+    expect(
+      within(card).getByTestId("spending-bar-chart").props.accessibilityLabel
+    ).toMatch(/^Money spent by year: /);
+  });
+
+  it("US-4.1-T-2: tapping a bar shows that period's amount", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(
+      statsOf([
+        receipt("r1", daysAgo(0), 2000),
+        receipt("r2", daysAgo(40), 1000),
+      ])
+    );
+
+    const screen = await render(<StatsScreen />);
+    const card = await screen.findByTestId("spending-trends-card");
+    await layOut(within(card).getByTestId("spending-bar-chart"));
+
+    const bars = await within(card).findAllByTestId(/^spending-bar-\d/);
+    expect(bars).toHaveLength(12);
+
+    // Find the bar whose label carries the older receipt's $10.00.
+    const older = bars.find((bar) =>
+      String(bar.props.accessibilityLabel).endsWith("$10.00")
+    );
+    expect(older).toBeTruthy();
+    await fireEvent.press(older!);
+    expect(within(card).getByTestId("trends-readout")).toHaveTextContent(
+      /\$10\.00$/
+    );
+  });
+
+  it("US-4.1-T-2: the Most purchased card lists items by total spent, highest first, with how many times each was bought", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(
+      statsOf([receipt("r1", daysAgo(1), 3000)], {
+        items: [
+          { id: "i1", receiptId: "r1", name: "Milk", amountCents: 450 },
+          { id: "i2", receiptId: "r1", name: "Paper Towels", amountCents: 1299 },
+          { id: "i3", receiptId: "r1", name: "milk", amountCents: 450 },
+          { id: "i4", receiptId: "r1", name: "Eggs", amountCents: 600 },
+        ],
+      })
+    );
+
+    const screen = await render(<StatsScreen />);
+    const card = await screen.findByTestId("most-purchased-card");
+
+    expect(within(card).getByText("Most purchased")).toBeTruthy();
+    const rows = within(card).getAllByTestId(/^most-purchased-row-/);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent("1Paper TowelsBought once$12.99");
+    expect(rows[1]).toHaveTextContent("2MilkBought 2 times$9.00");
+    expect(rows[2]).toHaveTextContent("3EggsBought once$6.00");
+  });
+
+  it("US-4.1-T-2: shows the top 10 items, and every item after pressing Show all", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(
+      statsOf([receipt("r1", daysAgo(1), 50000)], { items: manyItems(13) })
+    );
+
+    const screen = await render(<StatsScreen />);
+    const card = await screen.findByTestId("most-purchased-card");
+
+    expect(within(card).getAllByTestId(/^most-purchased-row-/)).toHaveLength(10);
+    expect(within(card).queryByText("Item 11")).toBeNull();
+
+    await fireEvent.press(within(card).getByText("Show all 13 items"));
+
+    const rows = within(card).getAllByTestId(/^most-purchased-row-/);
+    expect(rows).toHaveLength(13);
+    expect(rows[12]).toHaveTextContent("13Item 13Bought once$1.00");
+
+    await fireEvent.press(within(card).getByText("Show fewer"));
+    expect(within(card).getAllByTestId(/^most-purchased-row-/)).toHaveLength(10);
+  });
+
+  it("US-4.1-T-2: a group with no receipts shows No receipts yet and No items yet", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(statsOf([]));
+
+    const screen = await render(<StatsScreen />);
+
+    const trends = await screen.findByTestId("spending-trends-card");
+    expect(within(trends).getByText("No receipts yet.")).toBeTruthy();
+    expect(within(trends).queryByTestId("spending-bar-chart")).toBeNull();
+    expect(screen.queryByTestId("trends-period-month")).toBeNull();
+
+    const purchased = screen.getByTestId("most-purchased-card");
+    expect(within(purchased).getByText("No items yet.")).toBeTruthy();
+  });
+
+  it("US-4.1-T-2: shows No spending in this range when every receipt is older than the selected range", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(
+      statsOf([receipt("r1", daysAgo(800), 1000)])
+    );
+
+    const screen = await render(<StatsScreen />);
+    const card = await screen.findByTestId("spending-trends-card");
+
+    expect(within(card).getByText("No spending in this range.")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("trends-period-year"));
+    expect(within(card).getByTestId("spending-bar-chart")).toBeTruthy();
   });
 });
