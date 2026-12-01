@@ -24,7 +24,13 @@ import { ScalePressable } from "@/components/scale-pressable";
 import { SkeletonScreen } from "@/components/skeleton";
 import { Toast, ToastType } from "@/components/toast";
 import { useAuth } from "@/lib/auth-provider";
-import { isGuestClaimKey, toClaimableItems, type ItemShares } from "@/lib/claims";
+import {
+  DELETED_USER_LABEL,
+  isDeletedUserClaimKey,
+  isGuestClaimKey,
+  toClaimableItems,
+  type ItemShares,
+} from "@/lib/claims";
 import { finalizeReceipt } from "@/lib/finalize-receipt";
 import { computeFinalSplit, findUnclaimedItems } from "@/lib/finalize-split";
 import { loadGroupDetail } from "@/lib/group-data";
@@ -91,6 +97,8 @@ type LoadResult =
       groupId: string | undefined;
       /** Member display names by user id. */
       memberNames: Record<string, string>;
+      /** Whether group membership details loaded cleanly. */
+      memberNamesLoaded: boolean;
     }
   | { status: "error"; message: string };
 
@@ -179,6 +187,7 @@ async function loadMemberReceipt(id: string, token: string): Promise<LoadResult>
   const group = await loadGroupDetail(groupId, {
     client: SUPABASE,
   });
+  const memberNamesLoaded = group.status === "ok";
   const memberNames =
     group.status === "ok"
       ? Object.fromEntries(
@@ -204,6 +213,7 @@ async function loadMemberReceipt(id: string, token: string): Promise<LoadResult>
     },
     groupId,
     memberNames,
+    memberNamesLoaded,
   };
 }
 
@@ -226,6 +236,7 @@ export default function ReceiptScreen(): JSX.Element {
   const [receipt, setReceipt] = useState<ScreenReceipt | null>(null);
   const [groupId, setGroupId] = useState<string | undefined>(undefined);
   const [memberNames, setMemberNames] = useState<Record<string, string>>({});
+  const [memberNamesLoaded, setMemberNamesLoaded] = useState(false);
   const [claimUrl, setClaimUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [generatingLink, setGeneratingLink] = useState(false);
@@ -263,6 +274,7 @@ export default function ReceiptScreen(): JSX.Element {
         setReceipt(result.receipt);
         setGroupId(result.groupId);
         setMemberNames(result.memberNames);
+        setMemberNamesLoaded(result.memberNamesLoaded);
       } else {
         setReceipt(null);
         setErrorMessage(result.message);
@@ -317,10 +329,19 @@ export default function ReceiptScreen(): JSX.Element {
    */
   const badgeFor = (key: string): { role: ClaimantRole; name: string } => {
     if (key === userId) return { role: "you", name: "You" };
+    if (
+      isDeletedUserClaimKey(key) ||
+      guestNames[key]?.trim().toLowerCase() === DELETED_USER_LABEL.toLowerCase()
+    ) {
+      return { role: "member", name: DELETED_USER_LABEL };
+    }
     if (isGuestClaimKey(key)) {
       return { role: "guest", name: `${guestNames[key] ?? "Guest"} (Guest)` };
     }
-    return { role: "member", name: memberNames[key] ?? "Member" };
+    return {
+      role: "member",
+      name: memberNames[key] ?? (memberNamesLoaded ? DELETED_USER_LABEL : "Member"),
+    };
   };
 
   // Finalizing (US 3.3).

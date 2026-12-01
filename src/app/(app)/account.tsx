@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,14 +11,16 @@ import {
 import { JSX } from "react/jsx-runtime";
 
 import { BOTTOM_TAB_CLEARANCE } from "@/components/bottom-tab-bar";
+import { ConfirmCardModal } from "@/components/confirm-card-modal";
 import { ScalePressable } from "@/components/scale-pressable";
 import { Toast, ToastType } from "@/components/toast";
+import { deleteAccount } from "@/lib/account";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/auth";
 import { useAuth } from "@/lib/auth-provider";
 import { createThemedStyles, elevation, useTheme } from "@/lib/theme";
 
 /**
- * The accounts screen: view profile, edit display name, and sign out.
+ * The accounts screen: view profile, edit display name, sign out, and delete account.
  * @returns JSX element
  */
 export default function AccountScreen(): JSX.Element {
@@ -26,6 +28,9 @@ export default function AccountScreen(): JSX.Element {
   const palette = useTheme();
   const { session, signOut, updateDisplayName } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const deleteInFlightRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const user = session?.user;
@@ -106,12 +111,40 @@ export default function AccountScreen(): JSX.Element {
    * Signs out; the root layout then shows the sign-in screen.
    */
   async function handleSignOut(): Promise<void> {
+    if (signingOut || deletingAccount) return;
     setSigningOut(true);
     setError(null);
     const result = await signOut();
     if (!result.success) {
       setError(result.message);
       setSigningOut(false);
+    }
+  }
+
+  /**
+   * Permanently deletes the user's account after explicit confirmation.
+   */
+  async function handleConfirmDeleteAccount(): Promise<void> {
+    if (deleteInFlightRef.current) return;
+    deleteInFlightRef.current = true;
+    setDeletingAccount(true);
+    setError(null);
+
+    try {
+      const result = await deleteAccount();
+      setConfirmDeleteVisible(false);
+      if (!result.success) {
+        setToast({ message: result.message, type: "error" });
+      }
+    } catch {
+      setConfirmDeleteVisible(false);
+      setToast({
+        message: "Could not delete your account right now.",
+        type: "error",
+      });
+    } finally {
+      deleteInFlightRef.current = false;
+      setDeletingAccount(false);
     }
   }
 
@@ -217,8 +250,10 @@ export default function AccountScreen(): JSX.Element {
 
         <ScalePressable
           onPress={handleSignOut}
-          disabled={signingOut}
-          style={[styles.button, signingOut && styles.disabled]}
+          disabled={signingOut || deletingAccount}
+          accessibilityRole="button"
+          accessibilityLabel="Sign out"
+          style={[styles.button, (signingOut || deletingAccount) && styles.disabled]}
         >
           {signingOut ? (
             <ActivityIndicator color={palette.onAccent} />
@@ -226,7 +261,33 @@ export default function AccountScreen(): JSX.Element {
             <Text style={styles.buttonText}>Sign out</Text>
           )}
         </ScalePressable>
+
+        <ScalePressable
+          onPress={() => setConfirmDeleteVisible(true)}
+          disabled={signingOut || deletingAccount}
+          accessibilityRole="button"
+          accessibilityLabel="Delete account"
+          style={[styles.deleteButton, (signingOut || deletingAccount) && styles.disabled]}
+        >
+          <Text style={styles.deleteButtonText}>Delete account</Text>
+        </ScalePressable>
       </ScrollView>
+
+      <ConfirmCardModal
+        visible={confirmDeleteVisible}
+        title="Delete Account"
+        message="Are you sure you want to delete your account? Groups you own will be deleted, and this action cannot be undone."
+        confirmLabel="Delete Account"
+        cancelLabel="Cancel"
+        destructive
+        busy={deletingAccount}
+        onCancel={() => {
+          if (!deletingAccount) setConfirmDeleteVisible(false);
+        }}
+        onConfirm={() => {
+          void handleConfirmDeleteAccount();
+        }}
+      />
 
       {toast ? (
         <Toast
@@ -379,6 +440,17 @@ const useStyles = createThemedStyles((palette) => ({
     minHeight: 50,
   },
   buttonText: { color: palette.onAccent, fontSize: 16, fontWeight: "700" },
+  deleteButton: {
+    backgroundColor: palette.card,
+    borderWidth: 1,
+    borderColor: palette.error,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 50,
+  },
+  deleteButtonText: { color: palette.error, fontSize: 16, fontWeight: "700" },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.6 },
 }));

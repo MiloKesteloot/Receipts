@@ -16,6 +16,7 @@ import { CheckIcon } from "@/components/icons";
 import { ScalePressable } from "@/components/scale-pressable";
 import { SkeletonScreen } from "@/components/skeleton";
 import { Toast, ToastType } from "@/components/toast";
+import { DELETED_USER_LABEL } from "@/lib/claims";
 import {
   calculateGuestTotalCents,
   claimItemAsGuest,
@@ -288,20 +289,27 @@ export default function GuestClaimScreen(): JSX.Element {
                       <Text style={styles.noClaimsText}>Tap to claim</Text>
                     ) : (
                       item.claims.map((c, i) => {
+                        const isDeletedUser =
+                          c.is_guest &&
+                          c.guest_name?.trim().toLowerCase() ===
+                            DELETED_USER_LABEL.toLowerCase();
                         const isYou =
                           c.is_guest &&
+                          !isDeletedUser &&
                           c.guest_name?.trim().toLowerCase() ===
                             guestName.trim().toLowerCase();
                         const role = isYou
                           ? "you"
-                          : c.is_guest
-                            ? "guest"
-                            : "member";
+                          : isDeletedUser || !c.is_guest
+                            ? "member"
+                            : "guest";
                         const label = isYou
                           ? "You"
-                          : c.is_guest
-                            ? `${c.display_name} (Guest)`
-                            : c.display_name;
+                          : isDeletedUser
+                            ? DELETED_USER_LABEL
+                            : c.is_guest
+                              ? `${c.display_name} (Guest)`
+                              : c.display_name;
                         return (
                           <ClaimantBadge
                             key={c.id ?? i}

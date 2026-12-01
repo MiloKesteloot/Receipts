@@ -30,20 +30,29 @@ maybeCompleteAuthSession();
 
 type Busy = "email" | "google" | "apple" | null;
 
+/** What the email card is for: signing in, creating an account, or a reset email (US 4.10). */
+type CardMode = EmailMode | "forgot";
+
 /**
- * Sign-in screen: email/password (sign in or create account), Google and Apple.
- * The root layout swaps to the app as soon as a session exists.
+ * Sign-in screen: email/password (sign in or create account), Google and
+ * Apple, and Forgot password (US 4.10). The root layout swaps to the app as
+ * soon as a session exists.
  * @returns JSX element
  */
 export default function SignInScreen(): JSX.Element {
   const passwordStyles = usePasswordStyles();
   const styles = useStyles();
   const palette = useTheme();
-  const { signInWithEmail, signUpWithEmail, signInWithGoogle, signInWithApple } =
-    useAuth();
+  const {
+    signInWithEmail,
+    signUpWithEmail,
+    signInWithGoogle,
+    signInWithApple,
+    requestPasswordReset,
+  } = useAuth();
   const insets = useSafeAreaInsets();
 
-  const [mode, setMode] = useState<EmailMode>("sign-in");
+  const [mode, setMode] = useState<CardMode>("sign-in");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -75,20 +84,50 @@ export default function SignInScreen(): JSX.Element {
    */
   function handleEmail(): void {
     run("email", () =>
-      mode === "sign-in"
-        ? signInWithEmail(email, password)
-        : signUpWithEmail(email, password, displayName)
+      mode === "forgot"
+        ? requestPasswordReset(email)
+        : mode === "sign-in"
+          ? signInWithEmail(email, password)
+          : signUpWithEmail(email, password, displayName)
     );
   }
 
   /**
-   * Switches between signing in and creating an account.
+   * Switches the card's mode and clears old messages. The email stays.
+   * @param next Mode to show
    */
-  function toggleMode(): void {
-    setMode(mode === "sign-in" ? "sign-up" : "sign-in");
+  function switchMode(next: CardMode): void {
+    setMode(next);
     setError(null);
     setNotice(null);
   }
+
+  /**
+   * Switches between signing in and creating an account, or leaves the
+   * reset form for sign-in.
+   */
+  function toggleMode(): void {
+    switchMode(mode === "sign-in" ? "sign-up" : "sign-in");
+  }
+
+  const title =
+    mode === "forgot"
+      ? "Reset your password"
+      : mode === "sign-in"
+        ? "Welcome back"
+        : "Create your account";
+  const subtitle =
+    mode === "forgot"
+      ? "Enter your email and we'll send you a link to choose a new password."
+      : "Sign in to see your groups and split receipts.";
+  const submitLabel =
+    mode === "forgot" ? "Send reset link" : mode === "sign-in" ? "Sign in" : "Create account";
+  const toggleLabel =
+    mode === "sign-in"
+      ? "New here? Create an account"
+      : mode === "sign-up"
+        ? "Already have an account? Sign in"
+        : "Back to sign in";
 
   const disabled = busy !== null;
 
@@ -114,12 +153,8 @@ export default function SignInScreen(): JSX.Element {
             <ReceiptIcon size={30} color={palette.onAccent} strokeWidth={1.9} />
           </LinearGradient>
           <Text style={styles.eyebrow}>Receipts</Text>
-          <Text style={styles.title}>
-            {mode === "sign-in" ? "Welcome back" : "Create your account"}
-          </Text>
-          <Text style={styles.subtitle}>
-            Sign in to see your groups and split receipts.
-          </Text>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
         </View>
 
         <View style={styles.card}>
@@ -147,36 +182,52 @@ export default function SignInScreen(): JSX.Element {
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
+            returnKeyType={mode === "forgot" ? "send" : "next"}
+            onSubmitEditing={mode === "forgot" ? handleEmail : undefined}
             editable={!disabled}
           />
-          <View style={passwordStyles.wrapper}>
-            <TextInput
-              style={[styles.input, passwordStyles.input]}
-              placeholder="Password"
-              placeholderTextColor={palette.placeholder}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
-              textContentType={mode === "sign-in" ? "password" : "newPassword"}
-              returnKeyType="go"
-              onSubmitEditing={handleEmail}
-              editable={!disabled}
-            />
+          {mode === "forgot" ? null : (
+            <View style={passwordStyles.wrapper}>
+              <TextInput
+                style={[styles.input, passwordStyles.input]}
+                placeholder="Password"
+                placeholderTextColor={palette.placeholder}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+                textContentType={mode === "sign-in" ? "password" : "newPassword"}
+                returnKeyType="go"
+                onSubmitEditing={handleEmail}
+                editable={!disabled}
+              />
+              <ScalePressable
+                onPress={() => setShowPassword((prev) => !prev)}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                hitSlop={8}
+                style={passwordStyles.eyeButton}
+              >
+                {showPassword ? (
+                  <EyeOffIcon size={20} color={palette.muted} />
+                ) : (
+                  <EyeIcon size={20} color={palette.muted} />
+                )}
+              </ScalePressable>
+            </View>
+          )}
+
+          {mode === "sign-in" ? (
             <ScalePressable
-              onPress={() => setShowPassword((prev) => !prev)}
-              accessibilityRole="button"
-              accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+              onPress={() => switchMode("forgot")}
+              disabled={disabled}
               hitSlop={8}
-              style={passwordStyles.eyeButton}
+              accessibilityRole="button"
+              style={styles.forgotLink}
             >
-              {showPassword ? (
-                <EyeOffIcon size={20} color={palette.muted} />
-              ) : (
-                <EyeIcon size={20} color={palette.muted} />
-              )}
+              <Text style={styles.forgotText}>Forgot password?</Text>
             </ScalePressable>
-          </View>
+          ) : null}
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {notice ? <Text style={styles.notice}>{notice}</Text> : null}
@@ -189,72 +240,70 @@ export default function SignInScreen(): JSX.Element {
             {busy === "email" ? (
               <ActivityIndicator color={palette.onAccent} />
             ) : (
-              <Text style={styles.primaryButtonText}>
-                {mode === "sign-in" ? "Sign in" : "Create account"}
-              </Text>
+              <Text style={styles.primaryButtonText}>{submitLabel}</Text>
             )}
           </ScalePressable>
 
           <ScalePressable onPress={toggleMode} disabled={disabled} hitSlop={8}>
-            <Text style={styles.toggle}>
-              {mode === "sign-in"
-                ? "New here? Create an account"
-                : "Already have an account? Sign in"}
-            </Text>
+            <Text style={styles.toggle}>{toggleLabel}</Text>
           </ScalePressable>
         </View>
 
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>or</Text>
-          <View style={styles.dividerLine} />
-        </View>
+        {mode === "forgot" ? null : (
+          <>
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or</Text>
+              <View style={styles.dividerLine} />
+            </View>
 
-        <View style={styles.socialRow}>
-          <ScalePressable
-            onPress={() => run("apple", signInWithApple)}
-            disabled={disabled}
-            style={[styles.socialButton, styles.appleButton, disabled && styles.disabled]}
-          >
-            {busy === "apple" ? (
-              <ActivityIndicator color={palette.onAccent} />
-            ) : (
-              <>
-                <AppleIcon size={18} color={palette.bg} />
-                <Text
-                  style={[styles.socialText, styles.appleText]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.8}
-                >
-                  Continue with Apple
-                </Text>
-              </>
-            )}
-          </ScalePressable>
+            <View style={styles.socialRow}>
+              <ScalePressable
+                onPress={() => run("apple", signInWithApple)}
+                disabled={disabled}
+                style={[styles.socialButton, styles.appleButton, disabled && styles.disabled]}
+              >
+                {busy === "apple" ? (
+                  <ActivityIndicator color={palette.onAccent} />
+                ) : (
+                  <>
+                    <AppleIcon size={18} color={palette.bg} />
+                    <Text
+                      style={[styles.socialText, styles.appleText]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                    >
+                      Continue with Apple
+                    </Text>
+                  </>
+                )}
+              </ScalePressable>
 
-          <ScalePressable
-            onPress={() => run("google", signInWithGoogle)}
-            disabled={disabled}
-            style={[styles.socialButton, disabled && styles.disabled]}
-          >
-            {busy === "google" ? (
-              <ActivityIndicator color={palette.text} />
-            ) : (
-              <>
-                <GoogleIcon size={18} />
-                <Text
-                  style={styles.socialText}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.8}
-                >
-                  Continue with Google
-                </Text>
-              </>
-            )}
-          </ScalePressable>
-        </View>
+              <ScalePressable
+                onPress={() => run("google", signInWithGoogle)}
+                disabled={disabled}
+                style={[styles.socialButton, disabled && styles.disabled]}
+              >
+                {busy === "google" ? (
+                  <ActivityIndicator color={palette.text} />
+                ) : (
+                  <>
+                    <GoogleIcon size={18} />
+                    <Text
+                      style={styles.socialText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                    >
+                      Continue with Google
+                    </Text>
+                  </>
+                )}
+              </ScalePressable>
+            </View>
+          </>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -348,6 +397,8 @@ const useStyles = createThemedStyles((palette) => ({
     minHeight: 50,
   },
   primaryButtonText: { color: palette.onAccent, fontSize: 16, fontWeight: "700" },
+  forgotLink: { alignSelf: "flex-end", marginTop: -4 },
+  forgotText: { color: palette.accent, fontSize: 14, fontWeight: "600" },
   toggle: {
     color: palette.accent,
     fontSize: 14,
