@@ -75,6 +75,9 @@ export type ClaimsClient = {
 /** Prefix that marks a claim key as a guest's rather than a member's. */
 const GUEST_KEY_PREFIX = "guest:";
 
+/** Display label shown for claims left behind by deleted user accounts. */
+export const DELETED_USER_LABEL = "Deleted user";
+
 /**
  * The key a guest's claims are split under. Names are matched the same way
  * the database does it (trimmed, ignoring case), so "Casey " and "casey" are
@@ -93,6 +96,15 @@ export function guestClaimKey(guestName: string): string {
  */
 export function isGuestClaimKey(key: string): boolean {
   return key.startsWith(GUEST_KEY_PREFIX);
+}
+
+/**
+ * Whether a claim key belongs to an anonymized deleted user account.
+ * @param key A key from `ItemClaim.userId`
+ * @returns True when the key matches the deleted-user claim key
+ */
+export function isDeletedUserClaimKey(key: string): boolean {
+  return key === guestClaimKey(DELETED_USER_LABEL);
 }
 
 /**
