@@ -4,6 +4,8 @@
  * User Story 4.3 Task 1: tests for deleteAccount and delete_user_account RPC.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import test, { describe } from "node:test";
 
 import {
@@ -21,7 +23,9 @@ type FakeAccountOptions = {
     data: unknown;
     error: { code?: string; message: string } | null;
   };
-  signOutHandler?: () => { error: unknown };
+  signOutHandler?: (options?: {
+    scope?: "global" | "local" | "others";
+  }) => { error: unknown };
 };
 
 /**
@@ -31,7 +35,7 @@ type FakeAccountOptions = {
  */
 function createFakeAccountClient(options?: FakeAccountOptions) {
   const rpcCalls: { fn: string; args?: Record<string, unknown> }[] = [];
-  let signOutCalls = 0;
+  const signOutCalls: ({ scope?: "global" | "local" | "others" } | undefined)[] = [];
 
   const client: AccountClient = {
     rpc(fn: string, args?: Record<string, unknown>) {
@@ -45,17 +49,22 @@ function createFakeAccountClient(options?: FakeAccountOptions) {
       });
     },
     auth: {
-      signOut() {
-        signOutCalls += 1;
+      signOut(signOutOpts) {
+        signOutCalls.push(signOutOpts);
         if (options?.signOutHandler) {
-          return Promise.resolve(options.signOutHandler());
+          return Promise.resolve(options.signOutHandler(signOutOpts));
         }
         return Promise.resolve({ error: null });
       },
     },
   };
 
-  return { client, rpcCalls, getSignOutCalls: () => signOutCalls };
+  return {
+    client,
+    rpcCalls,
+    signOutCalls,
+    getSignOutCalls: () => signOutCalls.length,
+  };
 }
 
 describe("deleteAccount (US 4.3 Task 1)", () => {
@@ -230,5 +239,46 @@ describe("deleteAccount (US 4.3 Task 1)", () => {
 
     // Verify claim preserves split count (2 claimants)
     assert.equal(claims.length, 2);
+  });
+
+  test("US-4.3-T-1: falls back to local signOut when server signOut fails after account deletion", async () => {
+    const { client, signOutCalls } = createFakeAccountClient({
+      signOutHandler: (opts) =>
+        opts?.scope === "local"
+          ? { error: null }
+          : { error: { message: "user_not_found" } },
+    });
+
+    const result = await deleteAccount({ client });
+
+    assert.equal(result.success, true);
+    assert.equal(signOutCalls.length, 2);
+    assert.equal(signOutCalls[0], undefined);
+    assert.deepEqual(signOutCalls[1], { scope: "local" });
+  });
+
+  test("US-4.3-T-1: migration and setup.sql define delete_user_account RPC safely", () => {
+    const migrationSql = readFileSync(
+      resolve(process.cwd(), "supabase/migrations/20261124_delete_account.sql"),
+      "utf8"
+    );
+    const setupSql = readFileSync(
+      resolve(process.cwd(), "supabase/setup.sql"),
+      "utf8"
+    );
+
+    for (const sql of [migrationSql, setupSql]) {
+      assert.match(sql, /create or replace function public\.delete_user_account\(\)/);
+      assert.match(sql, /errcode = '42501'/);
+      assert.match(sql, /delete from public\.groups where id = any\(v_owned_group_ids\)/);
+      assert.match(sql, /guest_name = 'Deleted user'/);
+      assert.match(sql, /payer_key = 'guest:deleted user'/);
+      assert.doesNotMatch(sql, /receipt_payments where user_id/);
+      assert.match(sql, /update public\.receipt_guest_tokens\s+set created_by = null/);
+      assert.match(sql, /delete from public\.profiles where id = v_user/);
+      assert.match(sql, /delete from public\.push_tokens where user_id = v_user/);
+      assert.match(sql, /delete from auth\.users where id = v_user/);
+      assert.match(sql, /grant execute on function public\.delete_user_account\(\) to authenticated/);
+    }
   });
 });

@@ -79,15 +79,74 @@ begin
   end if;
 
   -- 3. In other groups where user is a non-owner member:
+  -- Clean up any receipts uploaded by the user in remaining groups (and their children)
+  delete from public.pay_me_nudges
+  where receipt_id in (
+    select id from public.receipts where created_by = v_user
+  );
+
+  delete from public.receipt_payments
+  where receipt_id in (
+    select id from public.receipts where created_by = v_user
+  );
+
+  delete from public.item_claims
+  where receipt_id in (
+    select id from public.receipts where created_by = v_user
+  )
+  or item_id in (
+    select i.id
+    from public.receipt_items i
+    join public.receipts r on r.id = i.receipt_id
+    where r.created_by = v_user
+  );
+
+  delete from public.receipt_items
+  where receipt_id in (
+    select id from public.receipts where created_by = v_user
+  );
+
+  delete from public.receipt_guest_tokens
+  where receipt_id in (
+    select id from public.receipts where created_by = v_user
+  );
+
+  delete from public.receipts where created_by = v_user;
+
+  -- Detach any guest tokens the user created on other people's receipts
+  update public.receipt_guest_tokens
+  set created_by = null
+  where created_by = v_user;
+
   -- Anonymize user's claims to 'Deleted user' with user_id = null so that
   -- foreign key to auth.users won't cascade-delete them, preserving roommates' balances!
+  -- Guard against idx_item_claims_guest_unique if a 'Deleted user' claim already exists.
+  delete from public.item_claims c
+  where c.user_id = v_user
+    and exists (
+      select 1 from public.item_claims existing
+      where existing.item_id = c.item_id
+        and existing.guest_name is not null
+        and lower(trim(existing.guest_name)) = 'deleted user'
+    );
+
   update public.item_claims
   set user_id = null,
       guest_name = 'Deleted user'
   where user_id = v_user;
 
-  -- Delete receipt payments recorded for this user
-  delete from public.receipt_payments where user_id = v_user;
+  -- Migrate payment records (keyed by payer_key) to 'guest:deleted user' when absent,
+  -- then remove any remaining rows for this user.
+  update public.receipt_payments rp
+  set payer_key = 'guest:deleted user'
+  where rp.payer_key = v_user::text
+    and not exists (
+      select 1 from public.receipt_payments existing
+      where existing.receipt_id = rp.receipt_id
+        and existing.payer_key = 'guest:deleted user'
+    );
+
+  delete from public.receipt_payments where payer_key = v_user::text;
 
   -- Remove group membership in remaining groups
   delete from public.group_members where user_id = v_user;

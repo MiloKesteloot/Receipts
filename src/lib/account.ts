@@ -22,7 +22,9 @@ export type AccountClient = {
     args?: Record<string, unknown>
   ): PromiseLike<{ data: unknown; error: DbError }>;
   auth: {
-    signOut(): PromiseLike<{ error: unknown }>;
+    signOut(options?: {
+      scope?: "global" | "local" | "others";
+    }): PromiseLike<{ error: unknown }>;
   };
 };
 
@@ -79,11 +81,19 @@ export async function deleteAccount(
       };
     }
 
-    // Clear active auth session and local storage
+    // Clear active auth session and local storage; fall back to local scope if
+    // the deleted user causes server logout to fail.
     try {
-      await client.auth.signOut();
+      const signOutResult = await client.auth.signOut();
+      if (signOutResult && signOutResult.error) {
+        await client.auth.signOut({ scope: "local" });
+      }
     } catch {
-      // Ignored: account is already deleted on server
+      try {
+        await client.auth.signOut({ scope: "local" });
+      } catch {
+        // Ignored: account is already deleted on server
+      }
     }
 
     return {
