@@ -1,28 +1,40 @@
 import { JSX, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Circle, G, Path, Svg } from "react-native-svg";
 
-import { palette } from "@/lib/palette";
+import { ScalePressable } from "@/components/scale-pressable";
 import type { ReceiptCategory } from "@/lib/receipt-category";
 import { formatCents } from "@/lib/receipt-form";
 import type { CategoryBreakdown } from "@/lib/spending-breakdown";
+import { createThemedStyles, useIsDark, useTheme } from "@/lib/theme";
 
 type Props = {
   breakdown: CategoryBreakdown;
 };
 
 /**
- * Fixed color per category. The first three are the first three slots of
- * the dataviz reference palette, the only three that stay distinguishable
- * in every pairing (including color-vision deficiency); Miscellaneous is
- * the "Other" slot, so it is neutral gray. Colors follow the category, never
- * its rank, and every slice is also named in the legend.
+ * Fixed color per category in light mode. The first three are the first
+ * three slots of the dataviz reference palette, the only three that stay
+ * distinguishable in every pairing (including color-vision deficiency);
+ * Miscellaneous is the "Other" slot, so it is neutral gray. Colors follow
+ * the category, never its rank, and every slice is also named in the legend.
  */
-export const CATEGORY_COLORS: Record<ReceiptCategory, string> = {
+export const LIGHT_CATEGORY_COLORS: Record<ReceiptCategory, string> = {
   groceries: "#257de0",
   dining: "#f47230",
   transportation: "#00b894",
   miscellaneous: "#9a9a9a",
+};
+
+/**
+ * The same hues stepped for the dark card surface, validated against it
+ * rather than flipped automatically.
+ */
+export const DARK_CATEGORY_COLORS: Record<ReceiptCategory, string> = {
+  groceries: "#338ced",
+  dining: "#e76624",
+  transportation: "#00a888",
+  miscellaneous: "#8a8580",
 };
 
 /** Width and height of the donut. */
@@ -77,6 +89,9 @@ function segmentPath(start: number, end: number): string {
  * @returns JSX element
  */
 export function CategoryPieChart({ breakdown }: Props): JSX.Element {
+  const styles = useStyles();
+  const palette = useTheme();
+  const colors = useIsDark() ? DARK_CATEGORY_COLORS : LIGHT_CATEGORY_COLORS;
   const [selected, setSelected] = useState<ReceiptCategory | null>(null);
   const toggle = (category: ReceiptCategory) =>
     setSelected((current) => (current === category ? null : category));
@@ -92,9 +107,9 @@ export function CategoryPieChart({ breakdown }: Props): JSX.Element {
   });
 
   return (
-    <View style={STYLES.wrapper}>
+    <View style={styles.wrapper}>
       <View
-        style={STYLES.donut}
+        style={styles.donut}
         testID="category-pie-chart"
         accessibilityLabel={`Percent of money spent by category: ${breakdown.slices
           .map((s) => `${s.label} ${s.percent}%`)
@@ -106,7 +121,7 @@ export function CategoryPieChart({ breakdown }: Props): JSX.Element {
               cx={SIZE / 2}
               cy={SIZE / 2}
               r={(OUTER + INNER) / 2}
-              stroke={CATEGORY_COLORS[segments[0].slice.category]}
+              stroke={colors[segments[0].slice.category]}
               strokeWidth={OUTER - INNER}
               fill="none"
               onPress={() => toggle(segments[0].slice.category)}
@@ -117,7 +132,7 @@ export function CategoryPieChart({ breakdown }: Props): JSX.Element {
                 <Path
                   key={slice.category}
                   d={segmentPath(start, end)}
-                  fill={CATEGORY_COLORS[slice.category]}
+                  fill={colors[slice.category]}
                   stroke={palette.card}
                   strokeWidth={GAP_STROKE}
                   strokeLinejoin="round"
@@ -128,39 +143,40 @@ export function CategoryPieChart({ breakdown }: Props): JSX.Element {
             </G>
           )}
         </Svg>
-        <View style={STYLES.center} pointerEvents="none">
-          <Text style={STYLES.centerValue} testID="category-center-value">
+        <View style={styles.center} pointerEvents="none">
+          <Text style={styles.centerValue} testID="category-center-value">
             {active ? `${active.percent}%` : formatCents(breakdown.totalCents)}
           </Text>
-          <Text style={STYLES.centerLabel} testID="category-center-label">
+          <Text style={styles.centerLabel} testID="category-center-label">
             {active ? active.label : "Total"}
           </Text>
         </View>
       </View>
 
-      <View style={STYLES.legend}>
+      <View style={styles.legend}>
         {breakdown.slices.map((slice) => (
-          <Pressable
+          <ScalePressable
+            haptic="select"
             key={slice.category}
             testID={`category-row-${slice.category}`}
             accessibilityRole="button"
             accessibilityState={{ selected: active?.category === slice.category }}
             onPress={() => toggle(slice.category)}
             style={[
-              STYLES.legendRow,
-              active?.category === slice.category ? STYLES.legendRowActive : null,
+              styles.legendRow,
+              active?.category === slice.category ? styles.legendRowActive : null,
             ]}
           >
             <View
               style={[
-                STYLES.swatch,
-                { backgroundColor: CATEGORY_COLORS[slice.category] },
+                styles.swatch,
+                { backgroundColor: colors[slice.category] },
               ]}
             />
-            <Text style={STYLES.legendLabel}>{slice.label}</Text>
-            <Text style={STYLES.legendPercent}>{`${slice.percent}%`}</Text>
-            <Text style={STYLES.legendAmount}>{formatCents(slice.totalCents)}</Text>
-          </Pressable>
+            <Text style={styles.legendLabel}>{slice.label}</Text>
+            <Text style={styles.legendPercent}>{`${slice.percent}%`}</Text>
+            <Text style={styles.legendAmount}>{formatCents(slice.totalCents)}</Text>
+          </ScalePressable>
         ))}
       </View>
     </View>
@@ -170,7 +186,7 @@ export function CategoryPieChart({ breakdown }: Props): JSX.Element {
 /**
  * Styles for the category pie chart.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   wrapper: { gap: 14 },
   donut: { width: SIZE, height: SIZE, alignSelf: "center" },
   center: {
@@ -193,7 +209,7 @@ const STYLES = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 8,
   },
-  legendRowActive: { backgroundColor: palette.bg },
+  legendRowActive: { backgroundColor: palette.surface },
   swatch: { width: 12, height: 12, borderRadius: 3 },
   legendLabel: { flex: 1, fontSize: 15, color: palette.text },
   legendPercent: {
@@ -209,4 +225,4 @@ const STYLES = StyleSheet.create({
     fontSize: 15,
     color: palette.muted,
   },
-});
+}));

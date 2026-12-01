@@ -1,15 +1,16 @@
 import { JSX, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { CategoryPieChart } from "@/components/category-pie-chart";
+import { ScalePressable } from "@/components/scale-pressable";
 import { StatsCard } from "@/components/stats-cards";
-import { palette } from "@/lib/palette";
 import { formatCents } from "@/lib/receipt-form";
 import {
   type CategoryBreakdown,
   formatReceiptCount,
   type StoreSpending,
 } from "@/lib/spending-breakdown";
+import { createThemedStyles } from "@/lib/theme";
 
 type CategoryCardProps = {
   breakdown: CategoryBreakdown;
@@ -32,6 +33,7 @@ export const STORE_PREVIEW = 8;
 export function CategoryBreakdownCard({
   breakdown,
 }: CategoryCardProps): JSX.Element {
+  const styles = useStyles();
   return (
     <StatsCard
       title="Spending by category"
@@ -43,7 +45,7 @@ export function CategoryBreakdownCard({
       {breakdown.totalCents > 0 ? (
         <CategoryPieChart breakdown={breakdown} />
       ) : (
-        <Text style={STYLES.empty}>No receipts yet.</Text>
+        <Text style={styles.empty}>No receipts yet.</Text>
       )}
     </StatsCard>
   );
@@ -58,6 +60,7 @@ export function CategoryBreakdownCard({
  * @returns JSX element
  */
 export function StoreSpendingCard({ stores }: StoreCardProps): JSX.Element {
+  const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? stores : stores.slice(0, STORE_PREVIEW);
   const topCents = stores[0]?.totalCents ?? 0;
@@ -69,29 +72,29 @@ export function StoreSpendingCard({ stores }: StoreCardProps): JSX.Element {
       testID="store-spending-card"
     >
       {stores.length === 0 ? (
-        <Text style={STYLES.empty}>No receipts yet.</Text>
+        <Text style={styles.empty}>No receipts yet.</Text>
       ) : (
-        <View style={STYLES.list}>
+        <View style={styles.list}>
           {visible.map((store, index) => (
             <View
               key={store.key}
-              style={STYLES.row}
+              style={styles.row}
               testID={`store-row-${index}`}
               accessibilityLabel={`${store.name}: ${formatCents(store.totalCents)}, ${formatReceiptCount(store.receiptCount)}`}
             >
-              <View style={STYLES.rowText}>
-                <Text style={STYLES.name} numberOfLines={1}>
+              <View style={styles.rowText}>
+                <Text style={styles.name} numberOfLines={1}>
                   {store.name}
                 </Text>
-                <Text style={STYLES.count}>
+                <Text style={styles.count}>
                   {formatReceiptCount(store.receiptCount)}
                 </Text>
-                <Text style={STYLES.amount}>{formatCents(store.totalCents)}</Text>
+                <Text style={styles.amount}>{formatCents(store.totalCents)}</Text>
               </View>
-              <View style={STYLES.track}>
+              <View style={styles.track}>
                 <View
                   style={[
-                    STYLES.bar,
+                    styles.bar,
                     {
                       width: `${topCents > 0 ? Math.max((store.totalCents / topCents) * 100, 1) : 0}%`,
                     },
@@ -101,15 +104,15 @@ export function StoreSpendingCard({ stores }: StoreCardProps): JSX.Element {
             </View>
           ))}
           {stores.length > STORE_PREVIEW ? (
-            <Pressable
+            <ScalePressable
               onPress={() => setExpanded((value) => !value)}
               accessibilityRole="button"
-              style={STYLES.toggle}
+              style={styles.toggle}
             >
-              <Text style={STYLES.toggleText}>
+              <Text style={styles.toggleText}>
                 {expanded ? "Show fewer" : `Show all ${stores.length} stores`}
               </Text>
-            </Pressable>
+            </ScalePressable>
           ) : null}
         </View>
       )}
@@ -120,7 +123,7 @@ export function StoreSpendingCard({ stores }: StoreCardProps): JSX.Element {
 /**
  * Styles for the category and store cards.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   empty: { fontSize: 15, color: palette.muted, paddingVertical: 12 },
   list: { gap: 14 },
   row: { gap: 6 },
@@ -137,4 +140,4 @@ const STYLES = StyleSheet.create({
   },
   toggle: { alignSelf: "center", paddingVertical: 6, paddingHorizontal: 12 },
   toggleText: { fontSize: 14, fontWeight: "700", color: palette.accent },
-});
+}));

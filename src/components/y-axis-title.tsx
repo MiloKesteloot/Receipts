@@ -1,7 +1,7 @@
 import { JSX } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
-import { palette } from "@/lib/palette";
+import { createThemedStyles } from "@/lib/theme";
 
 type Props = {
   title: string;
@@ -25,11 +25,12 @@ export const Y_AXIS_TITLE_WIDTH = 18;
  * @returns JSX element
  */
 export function YAxisTitle({ title, length }: Props): JSX.Element {
+  const styles = useStyles();
   return (
-    <View style={[STYLES.column, { height: length }]}>
+    <View style={[styles.column, { height: length }]}>
       <View
         style={[
-          STYLES.rotated,
+          styles.rotated,
           {
             width: length,
             left: (Y_AXIS_TITLE_WIDTH - length) / 2,
@@ -37,7 +38,7 @@ export function YAxisTitle({ title, length }: Props): JSX.Element {
           },
         ]}
       >
-        <Text style={STYLES.text} numberOfLines={1}>
+        <Text style={styles.text} numberOfLines={1}>
           {title}
         </Text>
       </View>
@@ -48,7 +49,7 @@ export function YAxisTitle({ title, length }: Props): JSX.Element {
 /**
  * Styles for the y-axis title.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   column: { width: Y_AXIS_TITLE_WIDTH, overflow: "visible" },
   rotated: {
     position: "absolute",
@@ -58,4 +59,4 @@ const STYLES = StyleSheet.create({
     transform: [{ rotate: "-90deg" }],
   },
   text: { fontSize: 12, color: palette.muted, textAlign: "center" },
-});
+}));

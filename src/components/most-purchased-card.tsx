@@ -1,13 +1,14 @@
 import { JSX, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
+import { ScalePressable } from "@/components/scale-pressable";
 import { StatsCard } from "@/components/stats-cards";
 import {
   formatTimesBought,
   type PurchasedItem,
 } from "@/lib/most-purchased";
-import { palette } from "@/lib/palette";
 import { formatCents } from "@/lib/receipt-form";
+import { createThemedStyles } from "@/lib/theme";
 
 type Props = {
   items: readonly PurchasedItem[];
@@ -24,6 +25,7 @@ export const MOST_PURCHASED_PREVIEW = 10;
  * @returns JSX element
  */
 export function MostPurchasedCard({ items }: Props): JSX.Element {
+  const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? items : items.slice(0, MOST_PURCHASED_PREVIEW);
   const topCents = items[0]?.totalCents ?? 0;
@@ -35,27 +37,27 @@ export function MostPurchasedCard({ items }: Props): JSX.Element {
       testID="most-purchased-card"
     >
       {items.length === 0 ? (
-        <Text style={STYLES.empty}>No items yet.</Text>
+        <Text style={styles.empty}>No items yet.</Text>
       ) : (
-        <View style={STYLES.list}>
+        <View style={styles.list}>
           {visible.map((item, index) => (
             <View
               key={item.key}
-              style={STYLES.row}
+              style={styles.row}
               testID={`most-purchased-row-${index}`}
             >
-              <Text style={STYLES.rank}>{index + 1}</Text>
-              <View style={STYLES.middle}>
-                <Text style={STYLES.name} numberOfLines={1}>
+              <Text style={styles.rank}>{index + 1}</Text>
+              <View style={styles.middle}>
+                <Text style={styles.name} numberOfLines={1}>
                   {item.name}
                 </Text>
-                <Text style={STYLES.count}>
+                <Text style={styles.count}>
                   {formatTimesBought(item.timesBought)}
                 </Text>
-                <View style={STYLES.track}>
+                <View style={styles.track}>
                   <View
                     style={[
-                      STYLES.fill,
+                      styles.fill,
                       {
                         width: `${topCents > 0 ? (item.totalCents / topCents) * 100 : 0}%`,
                       },
@@ -63,19 +65,19 @@ export function MostPurchasedCard({ items }: Props): JSX.Element {
                   />
                 </View>
               </View>
-              <Text style={STYLES.amount}>{formatCents(item.totalCents)}</Text>
+              <Text style={styles.amount}>{formatCents(item.totalCents)}</Text>
             </View>
           ))}
           {items.length > MOST_PURCHASED_PREVIEW ? (
-            <Pressable
+            <ScalePressable
               onPress={() => setExpanded((value) => !value)}
               accessibilityRole="button"
-              style={STYLES.toggle}
+              style={styles.toggle}
             >
-              <Text style={STYLES.toggleText}>
+              <Text style={styles.toggleText}>
                 {expanded ? "Show fewer" : `Show all ${items.length} items`}
               </Text>
-            </Pressable>
+            </ScalePressable>
           ) : null}
         </View>
       )}
@@ -86,7 +88,7 @@ export function MostPurchasedCard({ items }: Props): JSX.Element {
 /**
  * Styles for the most-purchased card.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   empty: { fontSize: 15, color: palette.muted, paddingVertical: 12 },
   list: { gap: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
@@ -111,4 +113,4 @@ const STYLES = StyleSheet.create({
   amount: { fontSize: 15, fontWeight: "700", color: palette.text },
   toggle: { alignSelf: "center", paddingVertical: 6, paddingHorizontal: 12 },
   toggleText: { fontSize: 14, fontWeight: "700", color: palette.accent },
-});
+}));
