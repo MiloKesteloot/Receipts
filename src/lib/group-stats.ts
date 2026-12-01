@@ -2,6 +2,7 @@ import { type ItemClaim, toItemClaim, toWholeCents } from "@/lib/claims";
 import { NOT_CONFIGURED } from "@/lib/group-data";
 import { isPostedReceipt } from "@/lib/home-overview";
 import { toPaymentRecord } from "@/lib/payments";
+import { type ReceiptCategory, toReceiptCategory } from "@/lib/receipt-category";
 import type { PaymentRecord } from "@/lib/settlement";
 import { SUPABASE } from "@/lib/supabase";
 
@@ -39,6 +40,11 @@ export type StatsReceipt = {
   status: string;
   createdAt: string;
   createdBy: string;
+  /**
+   * Spending category (US 4.1). `loadGroupStats` always sets it (Miscellaneous
+   * when unknown); optional so receipts built elsewhere still type-check.
+   */
+  category?: ReceiptCategory;
 };
 
 /**
@@ -145,6 +151,7 @@ function toStatsReceipt(row: Record<string, unknown>): StatsReceipt {
     status: String(row.status ?? ""),
     createdAt: String(row.created_at ?? ""),
     createdBy: String(row.created_by ?? ""),
+    category: toReceiptCategory(row.category),
   };
 }
 
@@ -238,7 +245,7 @@ export async function loadGroupStats(
         client
           .from("receipts")
           .select(
-            "id, title, total_cents, tax_cents, tip_cents, status, created_at, created_by"
+            "id, title, total_cents, tax_cents, tip_cents, status, created_at, created_by, category"
           )
           .eq("group_id", groupId)
       ),

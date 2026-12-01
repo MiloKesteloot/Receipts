@@ -4,6 +4,8 @@
  * Money is typed as text by the user and converted to integer cents here.
  */
 
+import type { ReceiptCategory } from "@/lib/receipt-category";
+
 export type ReceiptItemDraft = {
   id: string;
   name: string;
@@ -15,6 +17,8 @@ export type ReceiptDraft = {
   items: ReceiptItemDraft[];
   tax: string;
   tip: string;
+  /** Spending category (US 4.1). Saved as Miscellaneous when left out. */
+  category?: ReceiptCategory;
 };
 
 export type ReceiptTotals = {
@@ -172,6 +176,7 @@ export function buildReceipt(
       items: draft.items.map((item) => ({ ...item })),
       tax: draft.tax,
       tip: draft.tip,
+      ...(draft.category !== undefined ? { category: draft.category } : {}),
     };
   }
   return record;

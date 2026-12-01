@@ -15,6 +15,10 @@ import { BOTTOM_TAB_CLEARANCE } from "@/components/bottom-tab-bar";
 import { FairShareCard } from "@/components/fair-share-card";
 import { MemberBalancesCard } from "@/components/member-balances-card";
 import {
+  CategoryBreakdownCard,
+  StoreSpendingCard,
+} from "@/components/spending-breakdown-cards";
+import {
   GroupSelector,
   SpendingOverTimeCard,
 } from "@/components/stats-cards";
@@ -28,6 +32,10 @@ import {
 } from "@/lib/group-stats";
 import { buildMemberBalances } from "@/lib/member-balances";
 import { palette } from "@/lib/palette";
+import {
+  buildCategoryBreakdown,
+  buildStoreBreakdown,
+} from "@/lib/spending-breakdown";
 import { supabase } from "@/lib/supabase";
 
 type StatsState =
@@ -115,6 +123,17 @@ export default function StatsScreen(): JSX.Element {
     [statsState]
   );
 
+  const breakdowns = useMemo(
+    () =>
+      statsState.status === "ok"
+        ? {
+            categories: buildCategoryBreakdown(statsState.stats.receipts),
+            stores: buildStoreBreakdown(statsState.stats.receipts),
+          }
+        : null,
+    [statsState]
+  );
+
   const fairShare = useMemo(
     () => (statsState.status === "ok" ? buildFairShare(statsState.stats) : null),
     [statsState]
@@ -181,6 +200,7 @@ export default function StatsScreen(): JSX.Element {
             </View>
           ) : spending &&
             memberBalances &&
+            breakdowns &&
             fairShare &&
             statsState.status === "ok" ? (
             <>
@@ -188,6 +208,8 @@ export default function StatsScreen(): JSX.Element {
                 points={spending.points}
                 totalCents={spending.totalCents}
               />
+              <CategoryBreakdownCard breakdown={breakdowns.categories} />
+              <StoreSpendingCard stores={breakdowns.stores} />
               <MemberBalancesCard
                 balances={memberBalances}
                 hasReceipts={statsState.stats.receipts.length > 0}

@@ -14,6 +14,12 @@ import {
 } from "react-native";
 
 import { palette } from "@/lib/palette";
+import {
+  DEFAULT_RECEIPT_CATEGORY,
+  RECEIPT_CATEGORIES,
+  type ReceiptCategory,
+  toReceiptCategory,
+} from "@/lib/receipt-category";
 import { ReceiptCheckVerdict } from "@/components/receipt-check-verdict";
 import {
   computeTotals,
@@ -85,6 +91,9 @@ export function AddReceiptModal({
   const [items, setItems] = useState<ReceiptItemDraft[]>(initialItems);
   const [tax, setTax] = useState(initialDraft?.tax ?? "");
   const [tip, setTip] = useState(initialDraft?.tip ?? "");
+  const [category, setCategory] = useState<ReceiptCategory>(
+    toReceiptCategory(initialDraft?.category)
+  );
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -98,6 +107,7 @@ export function AddReceiptModal({
     setItems([createEmptyItem("item-1")]);
     setTax("");
     setTip("");
+    setCategory(DEFAULT_RECEIPT_CATEGORY);
     setFormError(null);
     setConfirmingDelete(false);
   };
@@ -128,7 +138,7 @@ export function AddReceiptModal({
     setConfirmingDelete(false);
     setFormError(null);
     setSaving(true);
-    const message = await action({ store, items, tax, tip });
+    const message = await action({ store, items, tax, tip, category });
     setSaving(false);
     if (message === null) resetForm();
     else setFormError(message);
@@ -194,6 +204,35 @@ export function AddReceiptModal({
               {note}
             </Text>
           ))}
+
+          <Text style={STYLES.sectionLabel}>Category</Text>
+          <View style={STYLES.categoryRow} accessibilityRole="radiogroup">
+            {RECEIPT_CATEGORIES.map((option) => {
+              const selected = option.value === category;
+              return (
+                <Pressable
+                  key={option.value}
+                  testID={`category-${option.value}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => setCategory(option.value)}
+                  style={[
+                    STYLES.categoryChip,
+                    selected ? STYLES.categoryChipSelected : null,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      STYLES.categoryText,
+                      selected ? STYLES.categoryTextSelected : null,
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
           <Text style={STYLES.sectionLabel}>Items</Text>
           <View style={STYLES.card}>
@@ -409,6 +448,21 @@ const STYLES = StyleSheet.create({
     color: palette.text,
   },
   lowConfidenceInput: { borderColor: palette.accent },
+  categoryRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  categoryChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
+  },
+  categoryChipSelected: {
+    backgroundColor: palette.accent,
+    borderColor: palette.accent,
+  },
+  categoryText: { fontSize: 14, fontWeight: "600", color: palette.text },
+  categoryTextSelected: { color: "white" },
   confidenceWarning: { color: palette.accent, fontSize: 14, fontWeight: "600" },
   card: {
     backgroundColor: palette.card,

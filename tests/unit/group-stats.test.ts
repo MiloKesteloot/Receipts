@@ -91,6 +91,7 @@ const RECEIPTS: Row[] = [
     tax_cents: 50,
     tip_cents: 100,
     status: "finalized",
+    category: "groceries",
     created_at: "2026-11-05T12:00:00",
     created_by: "u2",
   },
@@ -211,6 +212,7 @@ describe("User Story 4.1 Task 1: loadGroupStats", () => {
       status: "finalized",
       createdAt: "2026-11-05T12:00:00",
       createdBy: "u2",
+      category: "groceries",
     });
     assert.deepEqual(result.stats.items, [
       { id: "i1", receiptId: "r1", name: "Milk", amountCents: 500 },
