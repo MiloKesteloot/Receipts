@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { Line, Path, Rect, Svg, Text as SvgText } from "react-native-svg";
 
+import { Y_AXIS_TITLE_WIDTH, YAxisTitle } from "@/components/y-axis-title";
 import { formatAxisDollars, niceTicks } from "@/lib/chart-scale";
 import { palette } from "@/lib/palette";
 import { formatCents } from "@/lib/receipt-form";
@@ -30,7 +31,7 @@ const PLOT_TOP = 10;
 /** Room for the x tick labels under the plot. */
 const PLOT_BOTTOM = 24;
 /** Width of the rotated y-axis title column. */
-const Y_TITLE_WIDTH = 18;
+const Y_TITLE_WIDTH = Y_AXIS_TITLE_WIDTH;
 /** Tick label size. */
 const TICK_FONT = 11;
 /** Room one x label needs so neighbors never collide. */
@@ -103,11 +104,7 @@ export function SpendingBarChart({ bars, xTitle }: Props): JSX.Element {
       </Text>
 
       <View style={STYLES.row}>
-        <View style={STYLES.yTitleColumn}>
-          <Text style={STYLES.yTitle} numberOfLines={1}>
-            money spent
-          </Text>
-        </View>
+        <YAxisTitle title="money spent" length={CHART_HEIGHT - PLOT_BOTTOM} />
 
         <View
           style={STYLES.plot}
@@ -212,20 +209,6 @@ const STYLES = StyleSheet.create({
   readoutLabel: { color: palette.muted, fontWeight: "600" },
   readoutAmount: { color: palette.text, fontWeight: "700" },
   row: { flexDirection: "row" },
-  yTitleColumn: {
-    width: Y_TITLE_WIDTH,
-    height: CHART_HEIGHT - PLOT_BOTTOM,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "visible",
-  },
-  yTitle: {
-    width: CHART_HEIGHT - PLOT_BOTTOM,
-    textAlign: "center",
-    fontSize: 12,
-    color: palette.muted,
-    transform: [{ rotate: "-90deg" }],
-  },
   plot: { flex: 1, height: CHART_HEIGHT },
   hit: { position: "absolute", top: PLOT_TOP },
   xTitle: {

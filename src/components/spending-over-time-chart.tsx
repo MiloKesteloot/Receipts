@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { Circle, Line, Path, Svg, Text as SvgText } from "react-native-svg";
 
+import { Y_AXIS_TITLE_WIDTH, YAxisTitle } from "@/components/y-axis-title";
 import { dayNumber, formatAxisDollars, niceTicks } from "@/lib/chart-scale";
 import { formatDayLabel, type SpendingPoint } from "@/lib/group-stats";
 import { palette } from "@/lib/palette";
@@ -28,7 +29,7 @@ const PLOT_TOP = 10;
 /** Room for the x tick labels under the plot. */
 const PLOT_BOTTOM = 24;
 /** Width of the rotated y-axis title column. */
-const Y_TITLE_WIDTH = 18;
+const Y_TITLE_WIDTH = Y_AXIS_TITLE_WIDTH;
 /** Size of the invisible touch target around each point. */
 const HIT_SIZE = 32;
 /** Tick label size. */
@@ -96,11 +97,7 @@ export function SpendingOverTimeChart({ points }: Props): JSX.Element {
       </Text>
 
       <View style={STYLES.row}>
-        <View style={STYLES.yTitleColumn}>
-          <Text style={STYLES.yTitle} numberOfLines={1}>
-            money spent
-          </Text>
-        </View>
+        <YAxisTitle title="money spent" length={CHART_HEIGHT - PLOT_BOTTOM} />
 
         <View
           style={STYLES.plot}
@@ -222,20 +219,6 @@ const STYLES = StyleSheet.create({
   readoutDate: { color: palette.muted, fontWeight: "600" },
   readoutAmount: { color: palette.text, fontWeight: "700" },
   row: { flexDirection: "row" },
-  yTitleColumn: {
-    width: Y_TITLE_WIDTH,
-    height: CHART_HEIGHT - PLOT_BOTTOM,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "visible",
-  },
-  yTitle: {
-    width: CHART_HEIGHT - PLOT_BOTTOM,
-    textAlign: "center",
-    fontSize: 12,
-    color: palette.muted,
-    transform: [{ rotate: "-90deg" }],
-  },
   plot: { flex: 1, height: CHART_HEIGHT },
   hit: {
     position: "absolute",
