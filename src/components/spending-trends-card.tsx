@@ -1,15 +1,16 @@
 import { JSX, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
+import { ScalePressable } from "@/components/scale-pressable";
 import { SpendingBarChart } from "@/components/spending-bar-chart";
 import { StatsCard } from "@/components/stats-cards";
 import type { StatsReceipt } from "@/lib/group-stats";
-import { palette } from "@/lib/palette";
 import {
   buildSpendingByPeriod,
   RECENT_PERIOD_COUNT,
   type SpendingPeriod,
 } from "@/lib/spending-trends";
+import { createThemedStyles } from "@/lib/theme";
 
 type Props = {
   receipts: readonly StatsReceipt[];
@@ -41,6 +42,7 @@ function rangeSubtitle(period: SpendingPeriod): string {
  * @returns JSX element
  */
 export function SpendingTrendsCard({ receipts }: Props): JSX.Element {
+  const styles = useStyles();
   const [period, setPeriod] = useState<SpendingPeriod>("month");
   const bars = useMemo(
     () => buildSpendingByPeriod(receipts, period),
@@ -55,37 +57,38 @@ export function SpendingTrendsCard({ receipts }: Props): JSX.Element {
       testID="spending-trends-card"
     >
       {receipts.length === 0 ? (
-        <Text style={STYLES.empty}>No receipts yet.</Text>
+        <Text style={styles.empty}>No receipts yet.</Text>
       ) : (
         <>
-          <View style={STYLES.switcher} accessibilityRole="tablist">
+          <View style={styles.switcher} accessibilityRole="tablist">
             {PERIODS.map((option) => {
               const selected = option.value === period;
               return (
-                <Pressable
+                <ScalePressable
+                  haptic="select"
                   key={option.value}
                   testID={`trends-period-${option.value}`}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
                   onPress={() => setPeriod(option.value)}
-                  style={[STYLES.segment, selected ? STYLES.segmentSelected : null]}
+                  style={[styles.segment, selected ? styles.segmentSelected : null]}
                 >
                   <Text
                     style={[
-                      STYLES.segmentText,
-                      selected ? STYLES.segmentTextSelected : null,
+                      styles.segmentText,
+                      selected ? styles.segmentTextSelected : null,
                     ]}
                   >
                     {option.label}
                   </Text>
-                </Pressable>
+                </ScalePressable>
               );
             })}
           </View>
           {hasSpending ? (
             <SpendingBarChart bars={bars} xTitle={period} />
           ) : (
-            <Text style={STYLES.empty}>No spending in this range.</Text>
+            <Text style={styles.empty}>No spending in this range.</Text>
           )}
         </>
       )}
@@ -96,7 +99,7 @@ export function SpendingTrendsCard({ receipts }: Props): JSX.Element {
 /**
  * Styles for the spending-trends card.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   empty: { fontSize: 15, color: palette.muted, paddingVertical: 12 },
   switcher: {
     flexDirection: "row",
@@ -114,4 +117,4 @@ const STYLES = StyleSheet.create({
   segmentSelected: { backgroundColor: palette.card },
   segmentText: { fontSize: 14, fontWeight: "600", color: palette.muted },
   segmentTextSelected: { color: palette.text },
-});
+}));

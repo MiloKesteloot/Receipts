@@ -3,9 +3,7 @@ import { JSX, useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
-  Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -15,6 +13,7 @@ import { BOTTOM_TAB_CLEARANCE } from "@/components/bottom-tab-bar";
 import { FairShareCard } from "@/components/fair-share-card";
 import { MemberBalancesCard } from "@/components/member-balances-card";
 import { MostPurchasedCard } from "@/components/most-purchased-card";
+import { ScalePressable } from "@/components/scale-pressable";
 import { SpendingTrendsCard } from "@/components/spending-trends-card";
 import {
   GroupSelector,
@@ -30,8 +29,8 @@ import {
 } from "@/lib/group-stats";
 import { buildMemberBalances } from "@/lib/member-balances";
 import { buildMostPurchased } from "@/lib/most-purchased";
-import { palette } from "@/lib/palette";
 import { supabase } from "@/lib/supabase";
+import { createThemedStyles, elevation, useTheme } from "@/lib/theme";
 
 type StatsState =
   | { status: "loading" }
@@ -44,6 +43,8 @@ type StatsState =
  * @returns JSX element
  */
 export default function StatsScreen(): JSX.Element {
+  const styles = useStyles();
+  const palette = useTheme();
   const insets = useSafeAreaInsets();
   const topPadding = Platform.OS === "web" ? 80 : insets.top + 24;
 
@@ -131,18 +132,18 @@ export default function StatsScreen(): JSX.Element {
 
   if (groupsError && !groups) {
     return (
-      <View style={STYLES.center}>
-        <Text style={STYLES.error}>{groupsError}</Text>
-        <Pressable onPress={loadAll} style={STYLES.button}>
-          <Text style={STYLES.buttonText}>Try again</Text>
-        </Pressable>
+      <View style={styles.center}>
+        <Text style={styles.error}>{groupsError}</Text>
+        <ScalePressable onPress={loadAll} style={styles.button}>
+          <Text style={styles.buttonText}>Try again</Text>
+        </ScalePressable>
       </View>
     );
   }
 
   if (!groups) {
     return (
-      <View style={STYLES.center}>
+      <View style={styles.center}>
         <ActivityIndicator color={palette.accent} testID="stats-loading" />
       </View>
     );
@@ -150,17 +151,17 @@ export default function StatsScreen(): JSX.Element {
 
   return (
     <ScrollView
-      style={STYLES.screen}
-      contentContainerStyle={[STYLES.content, { paddingTop: topPadding }]}
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingTop: topPadding }]}
     >
-      <View style={STYLES.header}>
-        <Text style={STYLES.title}>Stats</Text>
-        <Text style={STYLES.subtitle}>See where your group&apos;s money goes.</Text>
+      <View style={styles.header}>
+        <Text style={styles.title}>Stats</Text>
+        <Text style={styles.subtitle}>See where your group&apos;s money goes.</Text>
       </View>
 
       {groups.length === 0 ? (
-        <View style={STYLES.emptyCard}>
-          <Text style={STYLES.emptyText}>
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyText}>
             Join or create a group to see its stats.
           </Text>
         </View>
@@ -175,18 +176,18 @@ export default function StatsScreen(): JSX.Element {
           />
 
           {statsState.status === "loading" ? (
-            <View style={STYLES.cardsLoading}>
+            <View style={styles.cardsLoading}>
               <ActivityIndicator color={palette.accent} testID="stats-loading" />
             </View>
           ) : statsState.status === "error" ? (
-            <View style={STYLES.emptyCard}>
-              <Text style={STYLES.error}>{statsState.message}</Text>
-              <Pressable
+            <View style={styles.emptyCard}>
+              <Text style={styles.error}>{statsState.message}</Text>
+              <ScalePressable
                 onPress={() => selectedId && loadStats(selectedId)}
-                style={STYLES.button}
+                style={styles.button}
               >
-                <Text style={STYLES.buttonText}>Try again</Text>
-              </Pressable>
+                <Text style={styles.buttonText}>Try again</Text>
+              </ScalePressable>
             </View>
           ) : spending &&
             memberBalances &&
@@ -219,7 +220,7 @@ export default function StatsScreen(): JSX.Element {
 /**
  * Styles for the Stats screen.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   screen: { flex: 1, backgroundColor: palette.bg },
   content: { padding: 24, paddingBottom: BOTTOM_TAB_CLEARANCE, gap: 16 },
   center: {
@@ -231,7 +232,7 @@ const STYLES = StyleSheet.create({
     backgroundColor: palette.bg,
   },
   header: { gap: 4 },
-  title: { fontSize: 30, fontWeight: "800", color: palette.text },
+  title: { fontSize: 34, fontWeight: "800", color: palette.text },
   subtitle: { fontSize: 15, color: palette.muted },
   cardsLoading: { paddingVertical: 48, alignItems: "center" },
   emptyCard: {
@@ -241,7 +242,8 @@ const STYLES = StyleSheet.create({
     backgroundColor: palette.card,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 16,
+    borderRadius: 20,
+    ...elevation(palette),
   },
   emptyText: { color: palette.muted, fontSize: 15, textAlign: "center" },
   button: {
@@ -250,6 +252,6 @@ const STYLES = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
   },
-  buttonText: { color: "white", fontSize: 16, fontWeight: "700" },
+  buttonText: { color: palette.onAccent, fontSize: 16, fontWeight: "700" },
   error: { color: palette.error, textAlign: "center" },
-});
+}));

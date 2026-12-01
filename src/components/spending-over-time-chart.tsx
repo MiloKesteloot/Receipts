@@ -1,17 +1,16 @@
 import { JSX, useState } from "react";
 import {
   type LayoutChangeEvent,
-  Pressable,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
 import { Circle, Line, Path, Svg, Text as SvgText } from "react-native-svg";
 
+import { ScalePressable } from "@/components/scale-pressable";
 import { dayNumber, formatAxisDollars, niceTicks } from "@/lib/chart-scale";
 import { formatDayLabel, type SpendingPoint } from "@/lib/group-stats";
-import { palette } from "@/lib/palette";
 import { formatCents } from "@/lib/receipt-form";
+import { createThemedStyles, useTheme } from "@/lib/theme";
 
 type Props = {
   points: readonly SpendingPoint[];
@@ -54,6 +53,8 @@ function labeledIndices(count: number): number[] {
  * @returns JSX element
  */
 export function SpendingOverTimeChart({ points }: Props): JSX.Element {
+  const styles = useStyles();
+  const palette = useTheme();
   const [width, setWidth] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
@@ -88,22 +89,22 @@ export function SpendingOverTimeChart({ points }: Props): JSX.Element {
   };
 
   return (
-    <View style={STYLES.wrapper}>
-      <Text style={STYLES.readout} testID="spending-readout">
-        <Text style={STYLES.readoutDate}>{formatDayLabel(active.date)}</Text>
+    <View style={styles.wrapper}>
+      <Text style={styles.readout} testID="spending-readout">
+        <Text style={styles.readoutDate}>{formatDayLabel(active.date)}</Text>
         {"  "}
-        <Text style={STYLES.readoutAmount}>{formatCents(active.totalCents)}</Text>
+        <Text style={styles.readoutAmount}>{formatCents(active.totalCents)}</Text>
       </Text>
 
-      <View style={STYLES.row}>
-        <View style={STYLES.yTitleColumn}>
-          <Text style={STYLES.yTitle} numberOfLines={1}>
+      <View style={styles.row}>
+        <View style={styles.yTitleColumn}>
+          <Text style={styles.yTitle} numberOfLines={1}>
             money spent
           </Text>
         </View>
 
         <View
-          style={STYLES.plot}
+          style={styles.plot}
           onLayout={handleLayout}
           testID="spending-over-time-chart"
           accessibilityLabel={`Money spent by receipt date: ${points
@@ -190,7 +191,8 @@ export function SpendingOverTimeChart({ points }: Props): JSX.Element {
               </Svg>
 
               {coords.map((c, i) => (
-                <Pressable
+                <ScalePressable
+                  haptic="select"
                   key={`hit-${points[i].date}`}
                   testID={`spending-point-${points[i].date}`}
                   accessibilityRole="button"
@@ -198,7 +200,7 @@ export function SpendingOverTimeChart({ points }: Props): JSX.Element {
                   onPress={() => setSelectedIndex(i)}
                   hitSlop={4}
                   style={[
-                    STYLES.hit,
+                    styles.hit,
                     { left: c.x - HIT_SIZE / 2, top: c.y - HIT_SIZE / 2 },
                   ]}
                 />
@@ -208,7 +210,7 @@ export function SpendingOverTimeChart({ points }: Props): JSX.Element {
         </View>
       </View>
 
-      <Text style={STYLES.xTitle}>receipt date</Text>
+      <Text style={styles.xTitle}>receipt date</Text>
     </View>
   );
 }
@@ -216,7 +218,7 @@ export function SpendingOverTimeChart({ points }: Props): JSX.Element {
 /**
  * Styles for the spending-over-time chart.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   wrapper: { gap: 6 },
   readout: { fontSize: 14, color: palette.muted },
   readoutDate: { color: palette.muted, fontWeight: "600" },
@@ -249,4 +251,4 @@ const STYLES = StyleSheet.create({
     textAlign: "center",
     marginLeft: Y_TITLE_WIDTH + PLOT_LEFT,
   },
-});
+}));

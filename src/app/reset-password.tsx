@@ -3,9 +3,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -14,8 +12,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { JSX } from "react/jsx-runtime";
 
 import { EyeIcon, EyeOffIcon } from "@/components/icons";
+import { ScalePressable } from "@/components/scale-pressable";
 import { useAuth } from "@/lib/auth-provider";
-import { palette } from "@/lib/palette";
+import { createThemedStyles, elevation, useTheme } from "@/lib/theme";
 
 /**
  * "Choose a new password" screen (US 4.10). The root layout shows only this
@@ -24,6 +23,8 @@ import { palette } from "@/lib/palette";
  * @returns JSX element
  */
 export default function ResetPasswordScreen(): JSX.Element {
+  const styles = useStyles();
+  const palette = useTheme();
   const { session, updatePassword, cancelPasswordReset } = useAuth();
   const insets = useSafeAreaInsets();
 
@@ -63,31 +64,31 @@ export default function ResetPasswordScreen(): JSX.Element {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={STYLES.container}
+      style={styles.container}
     >
       <ScrollView
         contentContainerStyle={[
-          STYLES.content,
+          styles.content,
           { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 },
         ]}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={STYLES.header}>
-          <Text style={STYLES.eyebrow}>Receipts</Text>
-          <Text style={STYLES.title}>Choose a new password</Text>
-          <Text style={STYLES.subtitle}>
+        <View style={styles.header}>
+          <Text style={styles.eyebrow}>Receipts</Text>
+          <Text style={styles.title}>Choose a new password</Text>
+          <Text style={styles.subtitle}>
             {email
               ? `Set a new password for ${email}.`
               : "Set a new password for your account."}
           </Text>
         </View>
 
-        <View style={STYLES.card}>
-          <View style={STYLES.passwordWrapper}>
+        <View style={styles.card}>
+          <View style={styles.passwordWrapper}>
             <TextInput
-              style={[STYLES.input, STYLES.passwordInput]}
+              style={[styles.input, styles.passwordInput]}
               placeholder="New password"
-              placeholderTextColor={palette.muted}
+              placeholderTextColor={palette.placeholder}
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
@@ -97,24 +98,24 @@ export default function ResetPasswordScreen(): JSX.Element {
               returnKeyType="next"
               editable={!disabled}
             />
-            <Pressable
+            <ScalePressable
               onPress={() => setShowPassword((prev) => !prev)}
               accessibilityRole="button"
               accessibilityLabel={showPassword ? "Hide password" : "Show password"}
               hitSlop={8}
-              style={({ pressed }) => [STYLES.eyeButton, pressed && STYLES.pressed]}
+              style={styles.eyeButton}
             >
               {showPassword ? (
                 <EyeOffIcon size={20} color={palette.muted} />
               ) : (
                 <EyeIcon size={20} color={palette.muted} />
               )}
-            </Pressable>
+            </ScalePressable>
           </View>
           <TextInput
-            style={STYLES.input}
+            style={styles.input}
             placeholder="Confirm new password"
-            placeholderTextColor={palette.muted}
+            placeholderTextColor={palette.placeholder}
             value={confirmation}
             onChangeText={setConfirmation}
             secureTextEntry={!showPassword}
@@ -128,29 +129,25 @@ export default function ResetPasswordScreen(): JSX.Element {
             editable={!disabled}
           />
 
-          {error ? <Text style={STYLES.error}>{error}</Text> : null}
+          {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <Pressable
+          <ScalePressable
             onPress={() => {
               void handleSave();
             }}
             disabled={disabled}
             accessibilityRole="button"
             accessibilityState={{ disabled, busy: busy === "save" }}
-            style={({ pressed }) => [
-              STYLES.primaryButton,
-              pressed && STYLES.pressed,
-              disabled && STYLES.disabled,
-            ]}
+            style={[styles.primaryButton, disabled && styles.disabled]}
           >
             {busy === "save" ? (
-              <ActivityIndicator color="white" />
+              <ActivityIndicator color={palette.onAccent} />
             ) : (
-              <Text style={STYLES.primaryButtonText}>Save new password</Text>
+              <Text style={styles.primaryButtonText}>Save new password</Text>
             )}
-          </Pressable>
+          </ScalePressable>
 
-          <Pressable
+          <ScalePressable
             onPress={() => {
               void handleCancel();
             }}
@@ -158,8 +155,8 @@ export default function ResetPasswordScreen(): JSX.Element {
             hitSlop={8}
             accessibilityRole="button"
           >
-            <Text style={STYLES.cancel}>Cancel</Text>
-          </Pressable>
+            <Text style={styles.cancel}>Cancel</Text>
+          </ScalePressable>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -167,7 +164,7 @@ export default function ResetPasswordScreen(): JSX.Element {
 }
 
 /** Styles for the reset password screen (matches the sign-in screen). */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   container: { flex: 1, backgroundColor: palette.bg },
   content: { paddingHorizontal: 24, gap: 14, maxWidth: 480, width: "100%", alignSelf: "center" },
   header: { gap: 6, marginBottom: 10 },
@@ -178,7 +175,7 @@ const STYLES = StyleSheet.create({
     textTransform: "uppercase",
     color: palette.accent,
   },
-  title: { fontSize: 30, fontWeight: "800", color: palette.text },
+  title: { fontSize: 34, fontWeight: "800", color: palette.text },
   subtitle: { fontSize: 15, color: palette.muted },
   card: {
     gap: 12,
@@ -186,7 +183,8 @@ const STYLES = StyleSheet.create({
     backgroundColor: palette.card,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 16,
+    borderRadius: 20,
+    ...elevation(palette),
   },
   input: {
     borderWidth: 1.5,
@@ -218,7 +216,7 @@ const STYLES = StyleSheet.create({
     justifyContent: "center",
     minHeight: 50,
   },
-  primaryButtonText: { color: "white", fontSize: 16, fontWeight: "700" },
+  primaryButtonText: { color: palette.onAccent, fontSize: 16, fontWeight: "700" },
   cancel: {
     color: palette.accent,
     fontSize: 14,
@@ -228,4 +226,4 @@ const STYLES = StyleSheet.create({
   },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.6 },
-});
+}));

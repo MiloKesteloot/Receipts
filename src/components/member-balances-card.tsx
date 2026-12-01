@@ -1,10 +1,10 @@
 import { JSX } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { StatsCard } from "@/components/stats-cards";
 import type { MemberBalance } from "@/lib/member-balances";
-import { palette } from "@/lib/palette";
 import { formatCents } from "@/lib/receipt-form";
+import { createThemedStyles } from "@/lib/theme";
 
 type MemberBalancesCardProps = {
   balances: readonly MemberBalance[];
@@ -22,22 +22,23 @@ type MemberRowProps = {
  * @returns JSX element
  */
 function MemberRow({ balance }: MemberRowProps): JSX.Element {
+  const styles = useStyles();
   return (
-    <View style={STYLES.row} testID={`member-balance-${balance.userId}`}>
-      <Text style={STYLES.name} numberOfLines={1}>
+    <View style={styles.row} testID={`member-balance-${balance.userId}`}>
+      <Text style={styles.name} numberOfLines={1}>
         {balance.name}
       </Text>
-      <View style={STYLES.amounts}>
-        <View style={STYLES.amount}>
-          <Text style={STYLES.amountLabel}>Paid</Text>
-          <Text style={STYLES.amountValue}>{formatCents(balance.paidCents)}</Text>
+      <View style={styles.amounts}>
+        <View style={styles.amount}>
+          <Text style={styles.amountLabel}>Paid</Text>
+          <Text style={styles.amountValue}>{formatCents(balance.paidCents)}</Text>
         </View>
-        <View style={STYLES.amount}>
-          <Text style={STYLES.amountLabel}>Owes</Text>
+        <View style={styles.amount}>
+          <Text style={styles.amountLabel}>Owes</Text>
           <Text
             style={[
-              STYLES.amountValue,
-              balance.owesCents > 0 ? STYLES.owesValue : null,
+              styles.amountValue,
+              balance.owesCents > 0 ? styles.owesValue : null,
             ]}
           >
             {formatCents(balance.owesCents)}
@@ -45,11 +46,11 @@ function MemberRow({ balance }: MemberRowProps): JSX.Element {
         </View>
       </View>
       {balance.owesTo.length > 0 ? (
-        <View style={STYLES.debts}>
+        <View style={styles.debts}>
           {balance.owesTo.map((debt) => (
             <Text
               key={debt.userId}
-              style={STYLES.debt}
+              style={styles.debt}
               testID={`member-debt-${balance.userId}-${debt.userId}`}
             >
               {`→ ${debt.name}  ${formatCents(debt.cents)}`}
@@ -57,7 +58,7 @@ function MemberRow({ balance }: MemberRowProps): JSX.Element {
           ))}
         </View>
       ) : (
-        <Text style={STYLES.settled}>All settled up</Text>
+        <Text style={styles.settled}>All settled up</Text>
       )}
     </View>
   );
@@ -75,6 +76,7 @@ export function MemberBalancesCard({
   balances,
   hasReceipts,
 }: MemberBalancesCardProps): JSX.Element {
+  const styles = useStyles();
   return (
     <StatsCard
       title="Member balances"
@@ -82,13 +84,13 @@ export function MemberBalancesCard({
       testID="member-balances-card"
     >
       {hasReceipts && balances.length > 0 ? (
-        <View style={STYLES.rows}>
+        <View style={styles.rows}>
           {balances.map((balance) => (
             <MemberRow key={balance.userId} balance={balance} />
           ))}
         </View>
       ) : (
-        <Text style={STYLES.empty}>No receipts yet.</Text>
+        <Text style={styles.empty}>No receipts yet.</Text>
       )}
     </StatsCard>
   );
@@ -97,7 +99,7 @@ export function MemberBalancesCard({
 /**
  * Styles for the member balances card.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   rows: { gap: 10 },
   row: {
     gap: 8,
@@ -109,10 +111,10 @@ const STYLES = StyleSheet.create({
   amounts: { flexDirection: "row", gap: 24 },
   amount: { gap: 2 },
   amountLabel: { fontSize: 13, color: palette.muted },
-  amountValue: { fontSize: 18, fontWeight: "700", color: palette.text },
+  amountValue: { fontSize: 17, fontWeight: "700", color: palette.text },
   owesValue: { color: palette.accent },
   debts: { gap: 2 },
   debt: { fontSize: 14, color: palette.text },
   settled: { fontSize: 14, color: palette.muted },
   empty: { fontSize: 15, color: palette.muted, paddingVertical: 12 },
-});
+}));

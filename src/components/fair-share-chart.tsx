@@ -1,9 +1,9 @@
 import { JSX, useState } from "react";
-import { type LayoutChangeEvent, StyleSheet, Text, View } from "react-native";
+import { type LayoutChangeEvent, Text, View } from "react-native";
 import { Line, Rect, Svg, Text as SvgText } from "react-native-svg";
 
 import { type FairShare, formatPercent } from "@/lib/fair-share";
-import { palette } from "@/lib/palette";
+import { createThemedStyles, type Palette, useTheme } from "@/lib/theme";
 
 type Props = {
   shares: readonly FairShare[];
@@ -34,13 +34,17 @@ const TICK_FONT = 11;
 /** X-axis ticks, in percent. */
 const TICKS = [0, 25, 50, 75, 100];
 
-/** Colors of the two bars. */
-const BAR_COLORS = {
-  consumed: palette.accent,
-  paid: palette.text,
-} as const;
+/** The two bars each member has. */
+type BarKind = "consumed" | "paid";
 
-type BarKind = keyof typeof BAR_COLORS;
+/**
+ * Colors of the two bars in the active theme.
+ * @param palette Active palette
+ * @returns Fill color per bar kind
+ */
+function barColors(palette: Palette): Record<BarKind, string> {
+  return { consumed: palette.accent, paid: palette.text };
+}
 
 /**
  * Height of the graph for a group of this size: one band per member.
@@ -60,6 +64,8 @@ export function fairShareChartHeight(memberCount: number): number {
  * @returns JSX element
  */
 export function FairShareChart({ shares }: Props): JSX.Element {
+  const styles = useStyles();
+  const palette = useTheme();
   const [width, setWidth] = useState(0);
 
   const chartHeight = fairShareChartHeight(shares.length);
@@ -94,7 +100,7 @@ export function FairShareChart({ shares }: Props): JSX.Element {
         testID={`fair-share-${kind}-${share.userId}`}
         numberOfLines={1}
         style={[
-          STYLES.barLabel,
+          styles.barLabel,
           inside
             ? { left: end - 4 - LABEL_WIDTH, textAlign: "right", color: palette.card }
             : { left: end + 4 },
@@ -107,16 +113,16 @@ export function FairShareChart({ shares }: Props): JSX.Element {
   };
 
   return (
-    <View style={STYLES.wrapper}>
-      <View style={STYLES.row}>
-        <View style={[STYLES.yTitleColumn, { height: plotBottom }]}>
-          <Text style={[STYLES.yTitle, { width: plotBottom }]} numberOfLines={1}>
+    <View style={styles.wrapper}>
+      <View style={styles.row}>
+        <View style={[styles.yTitleColumn, { height: plotBottom }]}>
+          <Text style={[styles.yTitle, { width: plotBottom }]} numberOfLines={1}>
             group members
           </Text>
         </View>
 
         <View
-          style={[STYLES.plot, { height: chartHeight }]}
+          style={[styles.plot, { height: chartHeight }]}
           onLayout={handleLayout}
           testID="fair-share-chart"
           accessibilityLabel={`Percent of expenses consumed and paid: ${shares
@@ -164,7 +170,7 @@ export function FairShareChart({ shares }: Props): JSX.Element {
                       }
                       height={BAR_HEIGHT}
                       rx={3}
-                      fill={BAR_COLORS[kind]}
+                      fill={barColors(palette)[kind]}
                     />
                   ))
                 )}
@@ -176,7 +182,7 @@ export function FairShareChart({ shares }: Props): JSX.Element {
                   testID={`fair-share-name-${share.userId}`}
                   numberOfLines={1}
                   style={[
-                    STYLES.name,
+                    styles.name,
                     { top: rowTop(index) + BAR_HEIGHT + BAR_GAP / 2 - 8 },
                   ]}
                 >
@@ -192,7 +198,7 @@ export function FairShareChart({ shares }: Props): JSX.Element {
         </View>
       </View>
 
-      <Text style={STYLES.xTitle}>percent 0-100</Text>
+      <Text style={styles.xTitle}>percent 0-100</Text>
     </View>
   );
 }
@@ -200,7 +206,7 @@ export function FairShareChart({ shares }: Props): JSX.Element {
 /**
  * Styles for the fair-share chart.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   wrapper: { gap: 6 },
   row: { flexDirection: "row" },
   yTitleColumn: {
@@ -240,4 +246,4 @@ const STYLES = StyleSheet.create({
     textAlign: "center",
     marginLeft: Y_TITLE_WIDTH + PLOT_LEFT,
   },
-});
+}));

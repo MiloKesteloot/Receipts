@@ -1,10 +1,10 @@
 import { JSX } from "react";
-import { StyleSheet, Text } from "react-native";
+import { Text } from "react-native";
 
 import { FairShareChart } from "@/components/fair-share-chart";
 import { StatsCard } from "@/components/stats-cards";
 import type { FairShareSummary } from "@/lib/fair-share";
-import { palette } from "@/lib/palette";
+import { createThemedStyles } from "@/lib/theme";
 
 type FairShareCardProps = {
   summary: FairShareSummary;
@@ -23,6 +23,7 @@ export function FairShareCard({
   summary,
   hasReceipts,
 }: FairShareCardProps): JSX.Element {
+  const styles = useStyles();
   return (
     <StatsCard
       title="Fair share"
@@ -30,9 +31,9 @@ export function FairShareCard({
       testID="fair-share-card"
     >
       {!hasReceipts ? (
-        <Text style={STYLES.empty}>No receipts yet.</Text>
+        <Text style={styles.empty}>No receipts yet.</Text>
       ) : summary.receiptCount === 0 || summary.shares.length === 0 ? (
-        <Text style={STYLES.empty}>No finalized receipts yet.</Text>
+        <Text style={styles.empty}>No finalized receipts yet.</Text>
       ) : (
         <FairShareChart shares={summary.shares} />
       )}
@@ -43,6 +44,6 @@ export function FairShareCard({
 /**
  * Styles for the fair-share card.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   empty: { fontSize: 15, color: palette.muted, paddingVertical: 12 },
-});
+}));

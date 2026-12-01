@@ -1,11 +1,12 @@
 import { JSX, ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
+import { ScalePressable } from "@/components/scale-pressable";
 import { SpendingOverTimeChart } from "@/components/spending-over-time-chart";
 import type { GroupSummary } from "@/lib/group-data";
 import type { SpendingPoint } from "@/lib/group-stats";
-import { palette } from "@/lib/palette";
 import { formatCents } from "@/lib/receipt-form";
+import { createThemedStyles, elevation } from "@/lib/theme";
 
 type StatsCardProps = {
   title: string;
@@ -41,11 +42,12 @@ export function StatsCard({
   testID,
   children,
 }: StatsCardProps): JSX.Element {
+  const styles = useStyles();
   return (
-    <View style={STYLES.card} testID={testID}>
-      <View style={STYLES.cardHeader}>
-        <Text style={STYLES.cardTitle}>{title}</Text>
-        {subtitle ? <Text style={STYLES.cardSubtitle}>{subtitle}</Text> : null}
+    <View style={styles.card} testID={testID}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardTitle}>{title}</Text>
+        {subtitle ? <Text style={styles.cardSubtitle}>{subtitle}</Text> : null}
       </View>
       {children}
     </View>
@@ -66,31 +68,33 @@ export function GroupSelector({
   selectedId,
   onSelect,
 }: GroupSelectorProps): JSX.Element {
+  const styles = useStyles();
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={STYLES.chips}
+      contentContainerStyle={styles.chips}
       testID="stats-group-selector"
     >
       {groups.map((group) => {
         const selected = group.id === selectedId;
         return (
-          <Pressable
+          <ScalePressable
+            haptic="select"
             key={group.id}
             testID={`stats-group-${group.id}`}
             accessibilityRole="button"
             accessibilityState={{ selected }}
             onPress={() => onSelect(group.id)}
-            style={[STYLES.chip, selected ? STYLES.chipSelected : null]}
+            style={[styles.chip, selected ? styles.chipSelected : null]}
           >
             <Text
-              style={[STYLES.chipText, selected ? STYLES.chipTextSelected : null]}
+              style={[styles.chipText, selected ? styles.chipTextSelected : null]}
               numberOfLines={1}
             >
               {group.name}
             </Text>
-          </Pressable>
+          </ScalePressable>
         );
       })}
     </ScrollView>
@@ -109,18 +113,19 @@ export function SpendingOverTimeCard({
   points,
   totalCents,
 }: SpendingOverTimeCardProps): JSX.Element {
+  const styles = useStyles();
   return (
     <StatsCard title="Spending over time" testID="spending-over-time-card">
-      <View style={STYLES.totalRow}>
-        <Text style={STYLES.totalLabel}>Total spent</Text>
-        <Text style={STYLES.totalAmount} testID="stats-total-spent">
+      <View style={styles.totalRow}>
+        <Text style={styles.totalLabel}>Total spent</Text>
+        <Text style={styles.totalAmount} testID="stats-total-spent">
           {formatCents(totalCents)}
         </Text>
       </View>
       {points.length > 0 ? (
         <SpendingOverTimeChart points={points} />
       ) : (
-        <Text style={STYLES.empty}>No receipts yet.</Text>
+        <Text style={styles.empty}>No receipts yet.</Text>
       )}
     </StatsCard>
   );
@@ -129,14 +134,15 @@ export function SpendingOverTimeCard({
 /**
  * Styles for Stats cards and the group selector.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   card: {
     backgroundColor: palette.card,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 18,
     gap: 12,
+    ...elevation(palette),
   },
   cardHeader: { gap: 2 },
   cardTitle: { fontSize: 17, fontWeight: "700", color: palette.text },
@@ -156,9 +162,9 @@ const STYLES = StyleSheet.create({
     borderColor: palette.accent,
   },
   chipText: { fontSize: 14, fontWeight: "600", color: palette.text },
-  chipTextSelected: { color: "white" },
+  chipTextSelected: { color: palette.onAccent },
   totalRow: { gap: 2 },
   totalLabel: { fontSize: 13, color: palette.muted },
-  totalAmount: { fontSize: 26, fontWeight: "800", color: palette.text },
+  totalAmount: { fontSize: 28, fontWeight: "800", color: palette.text },
   empty: { fontSize: 15, color: palette.muted, paddingVertical: 12 },
-});
+}));
