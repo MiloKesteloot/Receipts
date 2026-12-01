@@ -133,7 +133,7 @@ function timestampOrNull(value: unknown): string | null {
  * @param row The row or RPC answer
  * @returns The record, or null if it isn't a valid payment
  */
-function toPaymentRecord(row: PaymentRow): PaymentRecord | null {
+export function toPaymentRecord(row: PaymentRow): PaymentRecord | null {
   const state = STATES.find((s) => s === row.state);
   if (typeof row.payer_key !== "string" || row.payer_key === "" || !state) {
     return null;
