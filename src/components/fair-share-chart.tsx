@@ -3,6 +3,7 @@ import { type LayoutChangeEvent, Text, View } from "react-native";
 import { Line, Rect, Svg, Text as SvgText } from "react-native-svg";
 
 import { type FairShare, formatPercent } from "@/lib/fair-share";
+import { Y_AXIS_TITLE_WIDTH, YAxisTitle } from "@/components/y-axis-title";
 import { createThemedStyles, type Palette, useTheme } from "@/lib/theme";
 
 type Props = {
@@ -28,7 +29,7 @@ const MIN_ROWS = 2;
 /** Width reserved for a bar's text label. */
 const LABEL_WIDTH = 92;
 /** Width of the rotated y-axis title column. */
-const Y_TITLE_WIDTH = 18;
+const Y_TITLE_WIDTH = Y_AXIS_TITLE_WIDTH;
 /** Tick label size. */
 const TICK_FONT = 11;
 /** X-axis ticks, in percent. */
@@ -115,11 +116,7 @@ export function FairShareChart({ shares }: Props): JSX.Element {
   return (
     <View style={styles.wrapper}>
       <View style={styles.row}>
-        <View style={[styles.yTitleColumn, { height: plotBottom }]}>
-          <Text style={[styles.yTitle, { width: plotBottom }]} numberOfLines={1}>
-            group members
-          </Text>
-        </View>
+        <YAxisTitle title="group members" length={plotBottom} />
 
         <View
           style={[styles.plot, { height: chartHeight }]}
@@ -209,18 +206,6 @@ export function FairShareChart({ shares }: Props): JSX.Element {
 const useStyles = createThemedStyles((palette) => ({
   wrapper: { gap: 6 },
   row: { flexDirection: "row" },
-  yTitleColumn: {
-    width: Y_TITLE_WIDTH,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "visible",
-  },
-  yTitle: {
-    textAlign: "center",
-    fontSize: 12,
-    color: palette.muted,
-    transform: [{ rotate: "-90deg" }],
-  },
   plot: { flex: 1 },
   name: {
     position: "absolute",

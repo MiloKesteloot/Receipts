@@ -10,6 +10,7 @@ import { ScalePressable } from "@/components/scale-pressable";
 import { formatAxisDollars, niceTicks } from "@/lib/chart-scale";
 import { formatCents } from "@/lib/receipt-form";
 import type { PeriodBar } from "@/lib/spending-trends";
+import { Y_AXIS_TITLE_WIDTH, YAxisTitle } from "@/components/y-axis-title";
 import { createThemedStyles, useTheme } from "@/lib/theme";
 
 type Props = {
@@ -29,7 +30,7 @@ const PLOT_TOP = 10;
 /** Room for the x tick labels under the plot. */
 const PLOT_BOTTOM = 24;
 /** Width of the rotated y-axis title column. */
-const Y_TITLE_WIDTH = 18;
+const Y_TITLE_WIDTH = Y_AXIS_TITLE_WIDTH;
 /** Tick label size. */
 const TICK_FONT = 11;
 /** Room one x label needs so neighbors never collide. */
@@ -104,11 +105,7 @@ export function SpendingBarChart({ bars, xTitle }: Props): JSX.Element {
       </Text>
 
       <View style={styles.row}>
-        <View style={styles.yTitleColumn}>
-          <Text style={styles.yTitle} numberOfLines={1}>
-            money spent
-          </Text>
-        </View>
+        <YAxisTitle title="money spent" length={CHART_HEIGHT - PLOT_BOTTOM} />
 
         <View
           style={styles.plot}
@@ -214,20 +211,6 @@ const useStyles = createThemedStyles((palette) => ({
   readoutLabel: { color: palette.muted, fontWeight: "600" },
   readoutAmount: { color: palette.text, fontWeight: "700" },
   row: { flexDirection: "row" },
-  yTitleColumn: {
-    width: Y_TITLE_WIDTH,
-    height: CHART_HEIGHT - PLOT_BOTTOM,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "visible",
-  },
-  yTitle: {
-    width: CHART_HEIGHT - PLOT_BOTTOM,
-    textAlign: "center",
-    fontSize: 12,
-    color: palette.muted,
-    transform: [{ rotate: "-90deg" }],
-  },
   plot: { flex: 1, height: CHART_HEIGHT },
   hit: { position: "absolute", top: PLOT_TOP },
   xTitle: {

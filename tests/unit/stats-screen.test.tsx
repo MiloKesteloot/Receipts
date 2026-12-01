@@ -702,3 +702,131 @@ describe("User Story 4.1 Task 2: Spending trends and most-purchased cards", () =
     expect(within(card).getByTestId("spending-bar-chart")).toBeTruthy();
   });
 });
+
+describe("User Story 4.1 Task 3: Category and store breakdown cards", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  /**
+   * Builds a posted receipt at a store, with an optional category.
+   * @param id Receipt id
+   * @param title Store name
+   * @param totalCents Receipt total
+   * @param category Spending category
+   * @returns The receipt
+   */
+  function storeReceipt(
+    id: string,
+    title: string,
+    totalCents: number,
+    category?: StatsReceipt["category"]
+  ): StatsReceipt {
+    return { ...receipt(id, "2026-11-02T12:00:00", totalCents), title, category };
+  }
+
+  /** Receipts across categories and stores. */
+  const BREAKDOWN_RECEIPTS = [
+    storeReceipt("r1", "Safeway", 6000, "groceries"),
+    storeReceipt("r2", "Costco", 3000, "groceries"),
+    storeReceipt("r3", "Chipotle", 2500, "dining"),
+    storeReceipt("r4", "safeway", 1000, "transportation"),
+  ];
+
+  it("US-4.1-T-3: shows a Spending by category pie chart with every category's percent and amount", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(statsOf(BREAKDOWN_RECEIPTS));
+
+    const screen = await render(<StatsScreen />);
+    const card = await screen.findByTestId("category-breakdown-card");
+
+    expect(within(card).getByText("Spending by category")).toBeTruthy();
+    expect(within(card).getByTestId("category-pie-chart").props.accessibilityLabel).toBe(
+      "Percent of money spent by category: Groceries 72%, Dining 20%, Transportation 8%, Miscellaneous 0%"
+    );
+    expect(within(card).getByTestId("category-row-groceries")).toHaveTextContent(
+      "Groceries72%$90.00"
+    );
+    expect(within(card).getByTestId("category-row-dining")).toHaveTextContent(
+      "Dining20%$25.00"
+    );
+    expect(within(card).getByTestId("category-row-transportation")).toHaveTextContent(
+      "Transportation8%$10.00"
+    );
+    expect(within(card).getByTestId("category-row-miscellaneous")).toHaveTextContent(
+      "Miscellaneous0%$0.00"
+    );
+    expect(within(card).getByTestId("category-center-value")).toHaveTextContent(
+      "$125.00"
+    );
+  });
+
+  it("US-4.1-T-3: tapping a category shows its percent in the middle of the chart, and tapping again shows the total", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(statsOf(BREAKDOWN_RECEIPTS));
+
+    const screen = await render(<StatsScreen />);
+    const card = await screen.findByTestId("category-breakdown-card");
+
+    await fireEvent.press(within(card).getByTestId("category-row-dining"));
+    expect(within(card).getByTestId("category-center-value")).toHaveTextContent("20%");
+    expect(within(card).getByTestId("category-center-label")).toHaveTextContent("Dining");
+
+    await fireEvent.press(within(card).getByTestId("category-row-dining"));
+    expect(within(card).getByTestId("category-center-label")).toHaveTextContent("Total");
+  });
+
+  it("US-4.1-T-3: shows a Spending by store chart with each store's total, highest first", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(statsOf(BREAKDOWN_RECEIPTS));
+
+    const screen = await render(<StatsScreen />);
+    const card = await screen.findByTestId("store-spending-card");
+
+    expect(within(card).getByText("Spending by store")).toBeTruthy();
+    const rows = within(card).getAllByTestId(/^store-row-/);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent("Safeway2 receipts$70.00");
+    expect(rows[1]).toHaveTextContent("Costco1 receipt$30.00");
+    expect(rows[2]).toHaveTextContent("Chipotle1 receipt$25.00");
+  });
+
+  it("US-4.1-T-3: shows the top 8 stores, and every store after pressing Show all", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(
+      statsOf(
+        Array.from({ length: 10 }, (_, i) =>
+          storeReceipt(`r${i}`, `Store ${i + 1}`, (10 - i) * 1000)
+        )
+      )
+    );
+
+    const screen = await render(<StatsScreen />);
+    const card = await screen.findByTestId("store-spending-card");
+
+    expect(within(card).getAllByTestId(/^store-row-/)).toHaveLength(8);
+    await fireEvent.press(within(card).getByText("Show all 10 stores"));
+
+    const rows = within(card).getAllByTestId(/^store-row-/);
+    expect(rows).toHaveLength(10);
+    expect(rows[9]).toHaveTextContent("Store 101 receipt$10.00");
+
+    await fireEvent.press(within(card).getByText("Show fewer"));
+    expect(within(card).getAllByTestId(/^store-row-/)).toHaveLength(8);
+  });
+
+  it("US-4.1-T-3: a group with no receipts shows No receipts yet on both cards", async () => {
+    MOCK_LOAD_GROUP_LIST.mockResolvedValue(GROUPS);
+    MOCK_LOAD_GROUP_STATS.mockResolvedValue(statsOf([]));
+
+    const screen = await render(<StatsScreen />);
+
+    const categories = await screen.findByTestId("category-breakdown-card");
+    expect(within(categories).getByText("No receipts yet.")).toBeTruthy();
+    expect(screen.queryByTestId("category-pie-chart")).toBeNull();
+
+    const stores = screen.getByTestId("store-spending-card");
+    expect(within(stores).getByText("No receipts yet.")).toBeTruthy();
+    expect(within(stores).queryAllByTestId(/^store-row-/)).toHaveLength(0);
+  });
+});

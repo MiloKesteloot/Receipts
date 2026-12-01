@@ -9,6 +9,7 @@ import {
   type ReceiptRecord,
   type ReceiptStatus,
 } from "@/lib/receipt-form";
+import { toReceiptCategory } from "@/lib/receipt-category";
 import { SUPABASE } from "@/lib/supabase";
 
 export type SaveReceiptResult =
@@ -64,6 +65,7 @@ export async function saveReceipt(
       }
 
       const { totalCents, taxCents, tipCents } = computeTotals(draft);
+      const category = toReceiptCategory(draft.category);
 
       if (options?.existingId !== undefined) {
         const existingId = options.existingId;
@@ -75,6 +77,7 @@ export async function saveReceipt(
           tax_cents: taxCents,
           // eslint-disable-next-line @typescript-eslint/naming-convention
           tip_cents: tipCents,
+          category,
           status,
           // eslint-disable-next-line @typescript-eslint/naming-convention
           draft_data: status === "draft" ? draft : null,
@@ -141,6 +144,7 @@ export async function saveReceipt(
           tax_cents: taxCents,
           // eslint-disable-next-line @typescript-eslint/naming-convention
           tip_cents: tipCents,
+          category,
           status,
           // eslint-disable-next-line @typescript-eslint/naming-convention
           draft_data: status === "draft" ? draft : null,

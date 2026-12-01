@@ -241,3 +241,51 @@ describe("AddReceiptModal (US 2.1 Tasks 2 and 3)", () => {
     expect(received[0].items[0].name).toBe("Milk");
   });
 });
+describe("User Story 4.1 Task 3: category picker", () => {
+  it("US-4.1-T-3: shows the four categories with Miscellaneous selected for a new receipt", async () => {
+    const { getByText, getByTestId } = await renderModal();
+
+    expect(getByText("Category")).toBeTruthy();
+    for (const label of ["Groceries", "Dining", "Transportation", "Miscellaneous"]) {
+      expect(getByText(label)).toBeTruthy();
+    }
+    expect(getByTestId("category-miscellaneous").props.accessibilityState).toEqual({
+      checked: true,
+    });
+    expect(getByTestId("category-dining").props.accessibilityState).toEqual({
+      checked: false,
+    });
+  });
+
+  it("US-4.1-T-3: sends the picked category with the receipt", async () => {
+    const received: ReceiptDraft[] = [];
+    const { getByLabelText, getByTestId } = await renderModal({
+      onSubmit: createSaver(received, null),
+    });
+
+    await fireEvent.changeText(getByLabelText("Store"), "Chipotle");
+    await fireEvent.changeText(getByLabelText("Item 1 name"), "Burrito");
+    await fireEvent.changeText(getByLabelText("Item 1 price"), "12");
+    await fireEvent.press(getByTestId("category-dining"));
+    expect(getByTestId("category-dining").props.accessibilityState).toEqual({
+      checked: true,
+    });
+    await fireEvent.press(getByLabelText("Submit receipt"));
+
+    await waitFor(() => expect(received.length).toBe(1));
+    expect(received[0].category).toBe("dining");
+  });
+
+  it("US-4.1-T-3: an edited draft shows the category it was saved with", async () => {
+    const { getByTestId } = await renderModal({
+      initialDraft: { ...SAVED_DRAFT, category: "transportation" },
+    });
+
+    expect(
+      getByTestId("category-transportation").props.accessibilityState
+    ).toEqual({ checked: true });
+    expect(
+      getByTestId("category-miscellaneous").props.accessibilityState
+    ).toEqual({ checked: false });
+  });
+});

@@ -206,6 +206,7 @@ create table if not exists public.receipts (
   status text not null default 'draft',
   draft_data jsonb default null,
   finalized_at timestamptz default null,
+  category text not null default 'miscellaneous',
   created_at timestamptz not null default now()
 );
 
@@ -217,7 +218,15 @@ alter table public.receipts
   -- supabase/migrations/20261117_finalize_receipt.sql.
   add column if not exists tax_cents bigint not null default 0,
   add column if not exists tip_cents bigint not null default 0,
-  add column if not exists finalized_at timestamptz default null;
+  add column if not exists finalized_at timestamptz default null,
+  -- Spending category (US 4.1). Same as
+  -- supabase/migrations/20261201_receipt_category.sql.
+  add column if not exists category text not null default 'miscellaneous';
+
+alter table public.receipts drop constraint if exists receipts_category_check;
+alter table public.receipts
+  add constraint receipts_category_check
+  check (category in ('groceries', 'dining', 'transportation', 'miscellaneous'));
 
 alter table public.receipts drop constraint if exists receipts_tax_cents_check;
 alter table public.receipts

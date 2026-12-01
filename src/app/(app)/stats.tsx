@@ -16,6 +16,10 @@ import { MostPurchasedCard } from "@/components/most-purchased-card";
 import { ScalePressable } from "@/components/scale-pressable";
 import { SpendingTrendsCard } from "@/components/spending-trends-card";
 import {
+  CategoryBreakdownCard,
+  StoreSpendingCard,
+} from "@/components/spending-breakdown-cards";
+import {
   GroupSelector,
   SpendingOverTimeCard,
 } from "@/components/stats-cards";
@@ -29,6 +33,10 @@ import {
 } from "@/lib/group-stats";
 import { buildMemberBalances } from "@/lib/member-balances";
 import { buildMostPurchased } from "@/lib/most-purchased";
+import {
+  buildCategoryBreakdown,
+  buildStoreBreakdown,
+} from "@/lib/spending-breakdown";
 import { supabase } from "@/lib/supabase";
 import { createThemedStyles, elevation, useTheme } from "@/lib/theme";
 
@@ -125,6 +133,17 @@ export default function StatsScreen(): JSX.Element {
     [statsState]
   );
 
+  const breakdowns = useMemo(
+    () =>
+      statsState.status === "ok"
+        ? {
+            categories: buildCategoryBreakdown(statsState.stats.receipts),
+            stores: buildStoreBreakdown(statsState.stats.receipts),
+          }
+        : null,
+    [statsState]
+  );
+
   const fairShare = useMemo(
     () => (statsState.status === "ok" ? buildFairShare(statsState.stats) : null),
     [statsState]
@@ -192,6 +211,7 @@ export default function StatsScreen(): JSX.Element {
           ) : spending &&
             memberBalances &&
             mostPurchased &&
+            breakdowns &&
             fairShare &&
             statsState.status === "ok" ? (
             <>
@@ -201,6 +221,8 @@ export default function StatsScreen(): JSX.Element {
               />
               <SpendingTrendsCard receipts={statsState.stats.receipts} />
               <MostPurchasedCard items={mostPurchased} />
+              <CategoryBreakdownCard breakdown={breakdowns.categories} />
+              <StoreSpendingCard stores={breakdowns.stores} />
               <MemberBalancesCard
                 balances={memberBalances}
                 hasReceipts={statsState.stats.receipts.length > 0}
