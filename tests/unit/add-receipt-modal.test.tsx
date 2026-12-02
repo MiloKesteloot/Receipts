@@ -99,15 +99,16 @@ describe("AddReceiptModal (US 2.1 Tasks 2 and 3)", () => {
     await fireEvent.press(getByLabelText("Add item"));
     await fireEvent.changeText(await findByLabelText("Item 2 price"), "4.50");
     await fireEvent.changeText(getByLabelText("Tax"), "1.16");
-    await fireEvent.changeText(getByLabelText("Tip"), "2");
+    await fireEvent.changeText(getByLabelText("Tip"), "200");
 
     expect(getByTestId("receipt-total").props.children).toBe("$17.66");
   });
 
   it("shows a hint when an amount is not a number", async () => {
-    const { getByLabelText, findByText } = await renderModal();
-
-    await fireEvent.changeText(getByLabelText("Item 1 price"), "abc");
+    // Only a scanned discount can still leave a non-number amount (US 4.6).
+    const { findByText } = await renderModal({
+      initialDraft: { ...SAVED_DRAFT, items: [{ id: "x", name: "Coupon", price: "-2.00" }] },
+    });
 
     expect(
       await findByText("Check amounts: use numbers like 12.50.")
@@ -131,13 +132,13 @@ describe("AddReceiptModal (US 2.1 Tasks 2 and 3)", () => {
 
     await fireEvent.changeText(getByLabelText("Store"), "Costco");
     await fireEvent.changeText(getByLabelText("Item 1 name"), "Milk");
-    await fireEvent.changeText(getByLabelText("Item 1 price"), "5");
+    await fireEvent.changeText(getByLabelText("Item 1 price"), "500");
     await fireEvent.press(getByLabelText("Submit receipt"));
 
     await waitFor(() => expect(received.length).toBe(1));
     expect(received[0].store).toBe("Costco");
     expect(received[0].items[0].name).toBe("Milk");
-    expect(received[0].items[0].price).toBe("5");
+    expect(received[0].items[0].price).toBe("5.00");
   });
 
   it("sends the entered receipt to onSaveDraft, not onSubmit", async () => {
@@ -222,8 +223,8 @@ describe("AddReceiptModal (US 2.1 Tasks 2 and 3)", () => {
     expect(await findByText("Edit draft")).toBeTruthy();
     expect(getByLabelText("Store").props.value).toBe("Costco");
     expect(getByLabelText("Item 1 name").props.value).toBe("Milk");
-    expect(getByLabelText("Item 1 price").props.value).toBe("5");
-    expect(getByLabelText("Tax").props.value).toBe("0.50");
+    expect(getByLabelText("Item 1 price").props.accessibilityValue).toEqual({ text: "$5.00" });
+    expect(getByLabelText("Tax").props.accessibilityValue).toEqual({ text: "$0.50" });
   });
 
   it("submits the edited values of a saved draft", async () => {
@@ -265,7 +266,7 @@ describe("User Story 4.1 Task 3: category picker", () => {
 
     await fireEvent.changeText(getByLabelText("Store"), "Chipotle");
     await fireEvent.changeText(getByLabelText("Item 1 name"), "Burrito");
-    await fireEvent.changeText(getByLabelText("Item 1 price"), "12");
+    await fireEvent.changeText(getByLabelText("Item 1 price"), "1200");
     await fireEvent.press(getByTestId("category-dining"));
     expect(getByTestId("category-dining").props.accessibilityState).toEqual({
       checked: true,
@@ -287,5 +288,186 @@ describe("User Story 4.1 Task 3: category picker", () => {
     expect(
       getByTestId("category-miscellaneous").props.accessibilityState
     ).toEqual({ checked: false });
+  });
+});
+
+describe("User Story 4.6 Task 1: cents-first price fields", () => {
+  /** Render result, for the queries the helpers use. */
+  type Rendered = Awaited<ReturnType<typeof render>>;
+
+  /**
+   * The amount a price field shows and announces (its accessibility value).
+   * @param screen Render result
+   * @param label Field's accessibility label
+   * @returns Formatted amount such as "$12.50", or "$0.00" when empty
+   */
+  function amountOf(screen: Rendered, label: string): string {
+    return (screen.getByLabelText(label).props.accessibilityValue as { text: string }).text;
+  }
+
+  /**
+   * The overlay text drawn on top of a price field.
+   * @param screen Render result
+   * @param label Field's accessibility label
+   * @returns The overlay Text element
+   */
+  function overlayOf(screen: Rendered, label: string): ReturnType<Rendered["getByTestId"]> {
+    return screen.getByTestId(`${label} amount`, { includeHiddenElements: true });
+  }
+
+  /**
+   * Types characters one at a time at the end of a field, like a number pad.
+   * The hidden input holds raw digits, so each key is appended to them.
+   * @param screen Render result
+   * @param label Field's accessibility label
+   * @param keys Characters to type
+   * @returns The amount shown after each keystroke
+   */
+  async function typeKeys(screen: Rendered, label: string, keys: string): Promise<string[]> {
+    const shown: string[] = [];
+    for (const key of keys) {
+      const value = screen.getByLabelText(label).props.value as string;
+      await fireEvent.changeText(screen.getByLabelText(label), value + key);
+      shown.push(amountOf(screen, label));
+    }
+    return shown;
+  }
+
+  /**
+   * Presses backspace once at the end of a field.
+   * @param screen Render result
+   * @param label Field's accessibility label
+   */
+  async function backspace(screen: Rendered, label: string): Promise<void> {
+    const value = screen.getByLabelText(label).props.value as string;
+    await fireEvent.changeText(screen.getByLabelText(label), value.slice(0, -1));
+  }
+
+  it("US-4.6-T-1: item price, Tax, and Tip use a number pad, hold raw digits with hidden text and caret, and keep the cursor at the end", async () => {
+    const screen = await renderModal({ initialDraft: SAVED_DRAFT });
+
+    // Tax and Tip each have a visible label above the field, plus the summary row.
+    expect(screen.getAllByText("Tax", { includeHiddenElements: true })).toHaveLength(2);
+    expect(screen.getAllByText("Tip", { includeHiddenElements: true })).toHaveLength(2);
+
+    expect(screen.getByLabelText("Item 1 price").props.value).toBe("500");
+    expect(screen.getByLabelText("Tax").props.value).toBe("50");
+    expect(screen.getByLabelText("Tip").props.value).toBe("");
+
+    for (const label of ["Item 1 price", "Tax", "Tip"]) {
+      const field = screen.getByLabelText(label);
+      const value = field.props.value as string;
+      expect(field.props.keyboardType).toBe("number-pad");
+      expect(field.props.caretHidden).toBe(true);
+      expect(field.props.style).toEqual(
+        expect.arrayContaining([expect.objectContaining({ color: "transparent" })])
+      );
+      expect(field.props.selection).toEqual({ start: value.length, end: value.length });
+    }
+  });
+
+  it("US-4.6-T-1: the overlay shows the formatted amount, or a $0.00 placeholder, and screen readers hear the amount", async () => {
+    const screen = await renderModal({ initialDraft: SAVED_DRAFT });
+
+    expect(overlayOf(screen, "Item 1 price").props.children).toBe("$5.00");
+    expect(amountOf(screen, "Item 1 price")).toBe("$5.00");
+    expect(overlayOf(screen, "Tax").props.children).toBe("$0.50");
+
+    // Empty Tip: placeholder text in the placeholder color, announced as $0.00.
+    const tip = overlayOf(screen, "Tip");
+    expect(tip.props.children).toBe("$0.00");
+    expect(tip.props.style).not.toEqual(overlayOf(screen, "Tax").props.style);
+    expect(amountOf(screen, "Tip")).toBe("$0.00");
+
+    // The overlay is hidden from screen readers, so the amount is read once.
+    expect(tip.props.accessibilityElementsHidden).toBe(true);
+    expect(tip.props.importantForAccessibility).toBe("no");
+  });
+
+  it("US-4.6-T-1: typing fills the price in from the cents and backspace removes the last digit", async () => {
+    const screen = await renderModal();
+
+    expect(screen.getByLabelText("Item 1 price").props.value).toBe("");
+    expect(await typeKeys(screen, "Item 1 price", "1200")).toEqual([
+      "$0.01",
+      "$0.12",
+      "$1.20",
+      "$12.00",
+    ]);
+    expect(screen.getByLabelText("Item 1 price").props.value).toBe("1200");
+    expect(overlayOf(screen, "Item 1 price").props.children).toBe("$12.00");
+
+    await backspace(screen, "Item 1 price");
+    expect(amountOf(screen, "Item 1 price")).toBe("$1.20");
+    expect(screen.getByLabelText("Item 1 price").props.selection).toEqual({ start: 3, end: 3 });
+  });
+
+  it("US-4.6-T-1: a digit typed in the middle is added on the right, and a paste replaces the amount", async () => {
+    const screen = await renderModal({ initialDraft: SAVED_DRAFT });
+
+    // Input holds "500"; a 7 lands between the 5 and the zeros.
+    await fireEvent.changeText(screen.getByLabelText("Item 1 price"), "5700");
+    expect(amountOf(screen, "Item 1 price")).toBe("$50.07");
+
+    // Pasting "$12.50" after the "50" in Tax replaces the amount.
+    await fireEvent.changeText(screen.getByLabelText("Tax"), "50$12.50");
+    expect(amountOf(screen, "Tax")).toBe("$12.50");
+
+    // A paste with no digits is ignored.
+    await fireEvent.changeText(screen.getByLabelText("Tax"), "1250abc");
+    expect(amountOf(screen, "Tax")).toBe("$12.50");
+  });
+
+  it("US-4.6-T-1: input past $99,999.99 is ignored", async () => {
+    const screen = await renderModal();
+
+    await typeKeys(screen, "Item 1 price", "99999999");
+    expect(amountOf(screen, "Item 1 price")).toBe("$99999.99");
+    expect(screen.getByLabelText("Item 1 price").props.value).toBe("9999999");
+  });
+
+  it("US-4.6-T-1: submits the amounts shown, with tax and tip in the total", async () => {
+    const received: ReceiptDraft[] = [];
+    const screen = await renderModal({ onSubmit: createSaver(received, null) });
+
+    await fireEvent.changeText(screen.getByLabelText("Store"), "Costco");
+    await fireEvent.changeText(screen.getByLabelText("Item 1 name"), "Milk");
+    await typeKeys(screen, "Item 1 price", "1250");
+    await typeKeys(screen, "Tax", "116");
+    await typeKeys(screen, "Tip", "200");
+    expect(screen.getByTestId("receipt-total").props.children).toBe("$15.66");
+
+    await fireEvent.press(screen.getByLabelText("Submit receipt"));
+
+    await waitFor(() => expect(received.length).toBe(1));
+    expect(received[0].items[0].price).toBe("12.50");
+    expect(received[0].tax).toBe("1.16");
+    expect(received[0].tip).toBe("2.00");
+  });
+
+  it("US-4.6-T-1: a saved draft shows its amounts and typing keeps filling in from the right", async () => {
+    const received: ReceiptDraft[] = [];
+    const screen = await renderModal({
+      initialDraft: SAVED_DRAFT,
+      onSubmit: createSaver(received, null),
+    });
+
+    expect(amountOf(screen, "Item 1 price")).toBe("$5.00");
+    expect(await typeKeys(screen, "Item 1 price", "1")).toEqual(["$50.01"]);
+
+    await fireEvent.press(screen.getByLabelText("Submit receipt"));
+
+    await waitFor(() => expect(received.length).toBe(1));
+    expect(received[0].items[0].price).toBe("50.01");
+    expect(received[0].tax).toBe("0.50");
+  });
+
+  it("US-4.6-T-1: a scanned discount that is not a valid amount is shown as is", async () => {
+    const screen = await renderModal({
+      initialDraft: { ...SAVED_DRAFT, items: [{ id: "x", name: "Coupon", price: "-2.00" }] },
+    });
+
+    expect(overlayOf(screen, "Item 1 price").props.children).toBe("-2.00");
+    expect(screen.getByLabelText("Item 1 price").props.value).toBe("200");
   });
 });

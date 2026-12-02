@@ -20,8 +20,6 @@ import {
 
 import { AnimatedView } from "@/components/animated";
 import {
-  CreditCardIcon,
-  GearIcon,
   HouseIcon,
   LineGraphIcon,
   PersonIcon,
@@ -68,8 +66,6 @@ type TabIconComponent = (props: IconProps) => JSX.Element;
 const TAB_ITEMS: Record<string, { label: string; icon: TabIconComponent }> = {
   "(home)": { label: "Home", icon: HouseIcon },
   stats: { label: "Stats", icon: LineGraphIcon },
-  payments: { label: "Payments", icon: CreditCardIcon },
-  settings: { label: "Settings", icon: GearIcon },
   account: { label: "Account", icon: PersonIcon },
 };
 
