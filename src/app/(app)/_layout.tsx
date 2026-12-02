@@ -23,8 +23,6 @@ export default function AppLayout(): JSX.Element {
     >
       <Tabs.Screen name="(home)" options={{ title: "Home" }} />
       <Tabs.Screen name="stats" options={{ title: "Stats" }} />
-      <Tabs.Screen name="payments" options={{ title: "Payments" }} />
-      <Tabs.Screen name="settings" options={{ title: "Settings" }} />
       <Tabs.Screen name="account" options={{ title: "Account" }} />
     </Tabs>
   );

@@ -269,3 +269,52 @@ describe("saveReceipt (US 2.1 Task 3) with Supabase mock", () => {
     }
   });
 });
+
+describe("User Story 4.1 Task 3: saving a receipt's category", () => {
+  it("US-4.1-T-3: stores the chosen category when a receipt is submitted", async () => {
+    const { client, insertCalls } = createFakeReceiptsClient();
+
+    const result = await saveReceipt(
+      GROUP_ID,
+      { ...VALID_DRAFT, category: "dining" },
+      "submitted",
+      { client }
+    );
+
+    assert.equal(result.status, "ok");
+    assert.equal(insertCalls[0].table, "receipts");
+    assert.equal(insertCalls[0].payload.category, "dining");
+  });
+
+  it("US-4.1-T-3: stores Miscellaneous when no category was picked", async () => {
+    const { client, insertCalls } = createFakeReceiptsClient();
+
+    await saveReceipt(GROUP_ID, VALID_DRAFT, "submitted", { client });
+
+    assert.equal(insertCalls[0].payload.category, "miscellaneous");
+  });
+
+  it("US-4.1-T-3: keeps the category on a saved draft and on an updated draft", async () => {
+    const { client, insertCalls, updateCalls } = createFakeReceiptsClient();
+
+    await saveReceipt(
+      GROUP_ID,
+      { ...VALID_DRAFT, category: "groceries" },
+      "draft",
+      { client }
+    );
+    assert.equal(insertCalls[0].payload.category, "groceries");
+    assert.equal(
+      (insertCalls[0].payload.draft_data as ReceiptDraft).category,
+      "groceries"
+    );
+
+    await saveReceipt(
+      GROUP_ID,
+      { ...VALID_DRAFT, category: "transportation" },
+      "submitted",
+      { client, existingId: "existing-draft-1" }
+    );
+    assert.equal(updateCalls[0].payload.category, "transportation");
+  });
+});

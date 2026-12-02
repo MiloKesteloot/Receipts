@@ -5,16 +5,23 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
-  StyleSheet,
+  type StyleProp,
   Text,
   TextInput,
   View,
+  type ViewStyle,
 } from "react-native";
 
-import { palette } from "@/lib/palette";
+import { CloseIcon } from "@/components/icons";
 import { ReceiptCheckVerdict } from "@/components/receipt-check-verdict";
+import { ScalePressable } from "@/components/scale-pressable";
+import {
+  DEFAULT_RECEIPT_CATEGORY,
+  RECEIPT_CATEGORIES,
+  type ReceiptCategory,
+  toReceiptCategory,
+} from "@/lib/receipt-category";
 import {
   computeTotals,
   createEmptyItem,
@@ -22,9 +29,85 @@ import {
   type ReceiptDraft,
   type ReceiptItemDraft,
 } from "@/lib/receipt-form";
+import {
+  nextPriceTextFromDigits,
+  priceDigits,
+  priceDisplay,
+} from "@/lib/price-input";
 import type { ReceiptCheck } from "@/lib/scan-receipt";
+import { createThemedStyles, useTheme } from "@/lib/theme";
 
 type SaveHandler = (draft: ReceiptDraft) => Promise<string | null>;
+
+type PriceInputProps = {
+  /** Stored draft value, such as "12.50" or "". */
+  value: string;
+  /** Called with the new stored value. */
+  onChange: (value: string) => void;
+  accessibilityLabel: string;
+  /** Highlights the border for low-confidence scans. */
+  lowConfidence: boolean;
+  /** Size and placement of the field, such as a fixed width. */
+  containerStyle?: StyleProp<ViewStyle>;
+};
+
+/**
+ * Cents-first price field (US 4.6): digits fill in from the right on a
+ * number pad.
+ *
+ * Overlay pattern: a controlled TextInput paints each keystroke natively
+ * before React sends back the corrected value, so a formatted input would
+ * flash "$12.505" for one frame before showing "$125.05". Here the input
+ * holds only the raw digits (transparent text, no caret), so a typed digit is
+ * already correct and never needs fixing. A Text on top draws the formatted
+ * amount.
+ * @param props Component props
+ * @param props.value Stored draft value
+ * @param props.onChange Called with the new stored value
+ * @param props.accessibilityLabel Field label for screen readers and tests
+ * @param props.lowConfidence Highlights the border for low-confidence scans
+ * @param props.containerStyle Size and placement of the field
+ * @returns JSX element
+ */
+function PriceInput({
+  value,
+  onChange,
+  accessibilityLabel,
+  lowConfidence,
+  containerStyle,
+}: PriceInputProps): JSX.Element {
+  const styles = useStyles();
+  const inputDigits = priceDigits(value);
+  const formatted = priceDisplay(value);
+  const overlayText = formatted === "" ? "$0.00" : formatted;
+
+  return (
+    <View style={containerStyle}>
+      <TextInput
+        value={inputDigits}
+        onChangeText={(text) => onChange(nextPriceTextFromDigits(value, text))}
+        selection={{ start: inputDigits.length, end: inputDigits.length }}
+        caretHidden
+        accessibilityLabel={accessibilityLabel}
+        accessibilityValue={{ text: overlayText }}
+        keyboardType="number-pad"
+        style={[styles.input, styles.priceEntry, lowConfidence && styles.lowConfidenceInput]}
+      />
+      {/* The input's accessibility value announces the amount, so screen readers skip this. */}
+      <View pointerEvents="none" style={styles.priceOverlay}>
+        <Text
+          testID={`${accessibilityLabel} amount`}
+          numberOfLines={1}
+          importantForAccessibility="no"
+          accessibilityElementsHidden
+          style={[styles.priceAmount, formatted === "" && styles.pricePlaceholder]}
+        >
+          {overlayText}
+        </Text>
+      </View>
+    </View>
+  );
+}
 
 type AddReceiptModalProps = {
   visible: boolean;
@@ -76,6 +159,8 @@ export function AddReceiptModal({
   scanConfidence = null,
   scanNotes = [],
 }: AddReceiptModalProps): JSX.Element {
+  const styles = useStyles();
+  const palette = useTheme();
   const initialItems: ReceiptItemDraft[] =
     initialDraft !== null && initialDraft.items.length > 0
       ? initialDraft.items.map((item, i) => ({ ...item, id: `item-${i + 1}` }))
@@ -85,6 +170,9 @@ export function AddReceiptModal({
   const [items, setItems] = useState<ReceiptItemDraft[]>(initialItems);
   const [tax, setTax] = useState(initialDraft?.tax ?? "");
   const [tip, setTip] = useState(initialDraft?.tip ?? "");
+  const [category, setCategory] = useState<ReceiptCategory>(
+    toReceiptCategory(initialDraft?.category)
+  );
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -98,6 +186,7 @@ export function AddReceiptModal({
     setItems([createEmptyItem("item-1")]);
     setTax("");
     setTip("");
+    setCategory(DEFAULT_RECEIPT_CATEGORY);
     setFormError(null);
     setConfirmingDelete(false);
   };
@@ -128,7 +217,7 @@ export function AddReceiptModal({
     setConfirmingDelete(false);
     setFormError(null);
     setSaving(true);
-    const message = await action({ store, items, tax, tip });
+    const message = await action({ store, items, tax, tip, category });
     setSaving(false);
     if (message === null) resetForm();
     else setFormError(message);
@@ -152,157 +241,191 @@ export function AddReceiptModal({
       onRequestClose={handleClose}
     >
       <KeyboardAvoidingView
-        style={STYLES.container}
+        style={styles.container}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View style={STYLES.topBar}>
-          <Text style={STYLES.heading}>
+        <View style={styles.topBar}>
+          <Text style={styles.heading}>
             {title ?? (initialDraft !== null ? "Edit draft" : "New receipt")}
           </Text>
-          <Pressable
+          <ScalePressable
             onPress={handleClose}
             accessibilityRole="button"
             accessibilityLabel="Close"
             hitSlop={8}
           >
-            <Text style={STYLES.closeText}>Close</Text>
-          </Pressable>
+            <Text style={styles.closeText}>Close</Text>
+          </ScalePressable>
         </View>
 
         <ScrollView
-          contentContainerStyle={STYLES.content}
+          contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={STYLES.sectionLabel}>Store</Text>
+          <Text style={styles.sectionLabel}>Store</Text>
           <TextInput
             value={store}
             onChangeText={setStore}
             accessibilityLabel="Store"
             placeholder="Where was this?"
-            placeholderTextColor={palette.muted}
-            style={[STYLES.input, lowConfidence && STYLES.lowConfidenceInput]}
+            placeholderTextColor={palette.placeholder}
+            style={[styles.input, lowConfidence && styles.lowConfidenceInput]}
           />
 
           {lowConfidence ? (
-            <Text style={STYLES.confidenceWarning}>
+            <Text style={styles.confidenceWarning}>
               Some scanned fields may need checking.
             </Text>
           ) : null}
 
           {scanNotes.map((note) => (
-            <Text key={note} style={STYLES.confidenceWarning}>
+            <Text key={note} style={styles.confidenceWarning}>
               {note}
             </Text>
           ))}
 
-          <Text style={STYLES.sectionLabel}>Items</Text>
-          <View style={STYLES.card}>
+          <Text style={styles.sectionLabel}>Category</Text>
+          <View style={styles.categoryRow} accessibilityRole="radiogroup">
+            {RECEIPT_CATEGORIES.map((option) => {
+              const selected = option.value === category;
+              return (
+                <ScalePressable
+                  haptic="select"
+                  key={option.value}
+                  testID={`category-${option.value}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => setCategory(option.value)}
+                  style={[
+                    styles.categoryChip,
+                    selected ? styles.categoryChipSelected : null,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.categoryText,
+                      selected ? styles.categoryTextSelected : null,
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </ScalePressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.sectionLabel}>Items</Text>
+          <View style={styles.card}>
             {items.map((item, i) => (
               <View
                 key={item.id}
-                style={[STYLES.itemRow, i > 0 && STYLES.divider]}
+                style={[styles.itemRow, i > 0 && styles.divider]}
               >
                 <TextInput
                   value={item.name}
                   onChangeText={(text) => updateItem(item.id, "name", text)}
                   accessibilityLabel={`Item ${i + 1} name`}
                   placeholder="Item"
-                  placeholderTextColor={palette.muted}
+                  placeholderTextColor={palette.placeholder}
                   style={[
-                    STYLES.input,
-                    STYLES.itemName,
-                    lowConfidence && STYLES.lowConfidenceInput,
+                    styles.input,
+                    styles.itemName,
+                    lowConfidence && styles.lowConfidenceInput,
                   ]}
                 />
-                <TextInput
+                <PriceInput
                   value={item.price}
-                  onChangeText={(text) => updateItem(item.id, "price", text)}
+                  onChange={(text) => updateItem(item.id, "price", text)}
                   accessibilityLabel={`Item ${i + 1} price`}
-                  placeholder="0.00"
-                  placeholderTextColor={palette.muted}
-                  keyboardType="decimal-pad"
-                  style={[
-                    STYLES.input,
-                    STYLES.itemPrice,
-                    lowConfidence && STYLES.lowConfidenceInput,
-                  ]}
+                  lowConfidence={lowConfidence}
+                  containerStyle={styles.itemPrice}
                 />
                 {items.length > 1 ? (
-                  <Pressable
+                  <ScalePressable
                     onPress={() => removeItem(item.id)}
                     accessibilityRole="button"
                     accessibilityLabel={`Remove item ${i + 1}`}
                     hitSlop={8}
                   >
-                    <Text style={STYLES.removeText}>✕</Text>
-                  </Pressable>
+                    <CloseIcon size={16} color={palette.muted} strokeWidth={2.2} />
+                  </ScalePressable>
                 ) : null}
               </View>
             ))}
           </View>
 
-          <Pressable
+          <ScalePressable
             onPress={addItem}
             accessibilityRole="button"
             accessibilityLabel="Add item"
-            style={({ pressed }) => [
-              STYLES.addItemButton,
-              pressed && STYLES.pressed,
-            ]}
+            style={styles.addItemButton}
           >
-            <Text style={STYLES.addItemText}>+ Add item</Text>
-          </Pressable>
+            <Text style={styles.addItemText}>+ Add item</Text>
+          </ScalePressable>
 
-          <Text style={STYLES.sectionLabel}>Tax and tip</Text>
-          <View style={STYLES.taxRow}>
-            <TextInput
-              value={tax}
-              onChangeText={setTax}
-              accessibilityLabel="Tax"
-              placeholder="Tax"
-              placeholderTextColor={palette.muted}
-              keyboardType="decimal-pad"
-              style={[STYLES.input, STYLES.taxInput, lowConfidence && STYLES.lowConfidenceInput]}
-            />
-            <TextInput
-              value={tip}
-              onChangeText={setTip}
-              accessibilityLabel="Tip"
-              placeholder="Tip"
-              placeholderTextColor={palette.muted}
-              keyboardType="decimal-pad"
-              style={[STYLES.input, STYLES.taxInput, lowConfidence && STYLES.lowConfidenceInput]}
-            />
+          <Text style={styles.sectionLabel}>Tax and tip</Text>
+          <View style={styles.taxRow}>
+            <View style={styles.taxField}>
+              {/* The input carries the same accessibility label, so screen readers skip this one. */}
+              <Text
+                style={[styles.sectionLabel, styles.fieldLabel]}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              >
+                Tax
+              </Text>
+              <PriceInput
+                value={tax}
+                onChange={setTax}
+                accessibilityLabel="Tax"
+                lowConfidence={lowConfidence}
+              />
+            </View>
+            <View style={styles.taxField}>
+              <Text
+                style={[styles.sectionLabel, styles.fieldLabel]}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              >
+                Tip
+              </Text>
+              <PriceInput
+                value={tip}
+                onChange={setTip}
+                accessibilityLabel="Tip"
+                lowConfidence={lowConfidence}
+              />
+            </View>
           </View>
 
           {totals.invalid ? (
-            <Text style={STYLES.error}>
+            <Text style={styles.error}>
               Check amounts: use numbers like 12.50.
             </Text>
           ) : null}
 
-          <View style={STYLES.card}>
-            <View style={STYLES.summaryRow}>
-              <Text style={STYLES.summaryLabel}>Subtotal</Text>
-              <Text style={STYLES.summaryValue}>
+          <View style={styles.card}>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Subtotal</Text>
+              <Text style={styles.summaryValue}>
                 {formatCents(totals.subtotalCents)}
               </Text>
             </View>
-            <View style={[STYLES.summaryRow, STYLES.divider]}>
-              <Text style={STYLES.summaryLabel}>Tax</Text>
-              <Text style={STYLES.summaryValue}>
+            <View style={[styles.summaryRow, styles.divider]}>
+              <Text style={styles.summaryLabel}>Tax</Text>
+              <Text style={styles.summaryValue}>
                 {formatCents(totals.taxCents)}
               </Text>
             </View>
-            <View style={[STYLES.summaryRow, STYLES.divider]}>
-              <Text style={STYLES.summaryLabel}>Tip</Text>
-              <Text style={STYLES.summaryValue}>
+            <View style={[styles.summaryRow, styles.divider]}>
+              <Text style={styles.summaryLabel}>Tip</Text>
+              <Text style={styles.summaryValue}>
                 {formatCents(totals.tipCents)}
               </Text>
             </View>
-            <View style={[STYLES.summaryRow, STYLES.divider]}>
-              <Text style={STYLES.totalLabel}>Total</Text>
-              <Text style={STYLES.totalValue} testID="receipt-total">
+            <View style={[styles.summaryRow, styles.divider]}>
+              <Text style={styles.totalLabel}>Total</Text>
+              <Text style={styles.totalValue} testID="receipt-total">
                 {formatCents(totals.totalCents)}
               </Text>
             </View>
@@ -316,57 +439,45 @@ export function AddReceiptModal({
           ) : null}
         </ScrollView>
 
-        <View style={STYLES.footer}>
+        <View style={styles.footer}>
           {confirmingDelete ? (
-            <Text style={STYLES.confirmText}>
+            <Text style={styles.confirmText}>
               Press Confirm delete to discard this receipt.
             </Text>
           ) : null}
-          {formError ? <Text style={STYLES.error}>{formError}</Text> : null}
-          <View style={STYLES.actionRow}>
-            <Pressable
+          {formError ? <Text style={styles.error}>{formError}</Text> : null}
+          <View style={styles.actionRow}>
+            <ScalePressable
               onPress={handleDelete}
               disabled={saving}
               accessibilityRole="button"
               accessibilityLabel={
                 confirmingDelete ? "Confirm delete" : "Delete receipt"
               }
-              style={({ pressed }) => [
-                STYLES.actionButton,
-                STYLES.deleteButton,
-                (pressed || saving) && STYLES.pressed,
-              ]}
+              style={[styles.actionButton, styles.deleteButton, saving && styles.pressed]}
             >
-              <Text style={STYLES.deleteText}>
+              <Text style={styles.deleteText}>
                 {confirmingDelete ? "Confirm delete" : "Delete"}
               </Text>
-            </Pressable>
-            <Pressable
+            </ScalePressable>
+            <ScalePressable
               onPress={() => runSave(onSaveDraft)}
               disabled={saving}
               accessibilityRole="button"
               accessibilityLabel="Save draft"
-              style={({ pressed }) => [
-                STYLES.actionButton,
-                STYLES.draftButton,
-                (pressed || saving) && STYLES.pressed,
-              ]}
+              style={[styles.actionButton, styles.draftButton, saving && styles.pressed]}
             >
-              <Text style={STYLES.draftText}>Save draft</Text>
-            </Pressable>
-            <Pressable
+              <Text style={styles.draftText}>Save draft</Text>
+            </ScalePressable>
+            <ScalePressable
               onPress={() => runSave(onSubmit)}
               disabled={saving}
               accessibilityRole="button"
               accessibilityLabel="Submit receipt"
-              style={({ pressed }) => [
-                STYLES.actionButton,
-                STYLES.submitButton,
-                (pressed || saving) && STYLES.pressed,
-              ]}
+              style={[styles.actionButton, styles.submitButton, saving && styles.pressed]}
             >
-              <Text style={STYLES.submitText}>Submit</Text>
-            </Pressable>
+              <Text style={styles.submitText}>Submit</Text>
+            </ScalePressable>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -377,7 +488,7 @@ export function AddReceiptModal({
 /**
  * Stylesheet for the add-receipt modal.
  */
-const STYLES = StyleSheet.create({
+const useStyles = createThemedStyles((palette) => ({
   container: { flex: 1, backgroundColor: palette.bg },
   topBar: {
     flexDirection: "row",
@@ -387,7 +498,7 @@ const STYLES = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 8,
   },
-  heading: { fontSize: 24, fontWeight: "800", color: palette.text },
+  heading: { fontSize: 22, fontWeight: "800", color: palette.text },
   closeText: { fontSize: 16, fontWeight: "700", color: palette.accent },
   content: { padding: 24, gap: 10 },
   sectionLabel: {
@@ -409,12 +520,27 @@ const STYLES = StyleSheet.create({
     color: palette.text,
   },
   lowConfidenceInput: { borderColor: palette.accent },
+  categoryRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  categoryChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
+  },
+  categoryChipSelected: {
+    backgroundColor: palette.accent,
+    borderColor: palette.accent,
+  },
+  categoryText: { fontSize: 14, fontWeight: "600", color: palette.text },
+  categoryTextSelected: { color: palette.onAccent },
   confidenceWarning: { color: palette.accent, fontSize: 14, fontWeight: "600" },
   card: {
     backgroundColor: palette.card,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 16,
+    borderRadius: 20,
     paddingHorizontal: 14,
   },
   itemRow: {
@@ -425,8 +551,21 @@ const STYLES = StyleSheet.create({
   },
   divider: { borderTopWidth: 1, borderTopColor: palette.border },
   itemName: { flex: 1 },
-  itemPrice: { width: 96, textAlign: "right" },
-  removeText: { fontSize: 18, color: palette.muted, paddingHorizontal: 4 },
+  itemPrice: { width: 96 },
+  /** Hidden digits under the price overlay. */
+  priceEntry: { color: "transparent", textAlign: "right" },
+  /** Covers the input, inset by its border and padding, to draw the amount. */
+  priceOverlay: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: "center",
+    paddingHorizontal: 13,
+  },
+  priceAmount: { fontSize: 16, color: palette.text, textAlign: "right" },
+  pricePlaceholder: { color: palette.placeholder },
   addItemButton: {
     alignSelf: "flex-start",
     backgroundColor: palette.accentSoft,
@@ -437,7 +576,8 @@ const STYLES = StyleSheet.create({
   pressed: { opacity: 0.7 },
   addItemText: { fontSize: 13, fontWeight: "700", color: palette.accent },
   taxRow: { flexDirection: "row", gap: 10 },
-  taxInput: { flex: 1, textAlign: "right" },
+  taxField: { flex: 1, gap: 6 },
+  fieldLabel: { marginTop: 0 },
   error: { color: palette.error },
   summaryRow: {
     flexDirection: "row",
@@ -471,5 +611,5 @@ const STYLES = StyleSheet.create({
   draftButton: { backgroundColor: palette.accentSoft },
   draftText: { fontSize: 14, fontWeight: "700", color: palette.accent },
   submitButton: { backgroundColor: palette.accent },
-  submitText: { fontSize: 14, fontWeight: "700", color: "white" },
-});
+  submitText: { fontSize: 14, fontWeight: "700", color: palette.onAccent },
+}));

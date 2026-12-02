@@ -75,6 +75,9 @@ export type ClaimsClient = {
 /** Prefix that marks a claim key as a guest's rather than a member's. */
 const GUEST_KEY_PREFIX = "guest:";
 
+/** Display label shown for claims left behind by deleted user accounts. */
+export const DELETED_USER_LABEL = "Deleted user";
+
 /**
  * The key a guest's claims are split under. Names are matched the same way
  * the database does it (trimmed, ignoring case), so "Casey " and "casey" are
@@ -96,6 +99,15 @@ export function isGuestClaimKey(key: string): boolean {
 }
 
 /**
+ * Whether a claim key belongs to an anonymized deleted user account.
+ * @param key A key from `ItemClaim.userId`
+ * @returns True when the key matches the deleted-user claim key
+ */
+export function isDeletedUserClaimKey(key: string): boolean {
+  return key === guestClaimKey(DELETED_USER_LABEL);
+}
+
+/**
  * Turns a database claim row into an `ItemClaim`.
  * @param row The stored claim
  * @param row.item_id The claimed item
@@ -103,7 +115,7 @@ export function isGuestClaimKey(key: string): boolean {
  * @param row.guest_name The guest who claimed it, if any
  * @returns The claim, or null if the row has no claimant
  */
-function toItemClaim(row: StoredClaim): ItemClaim | null {
+export function toItemClaim(row: StoredClaim): ItemClaim | null {
   if (typeof row.user_id === "string" && row.user_id !== "") {
     return { itemId: row.item_id, userId: row.user_id };
   }
