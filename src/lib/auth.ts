@@ -205,7 +205,12 @@ export function toAuthFailure(error: unknown): AuthFailure {
         message: "Choose a stronger password",
       };
   }
-  if (typeof message === "string" && /provider is not enabled/i.test(message)) {
+  // OAuth says "provider is not enabled"; an ID token (Apple's native sheet)
+  // gets code `provider_disabled` with "Provider (issuer …) is not enabled".
+  if (
+    code === "provider_disabled" ||
+    (typeof message === "string" && /provider is not enabled/i.test(message))
+  ) {
     return providerDisabled();
   }
   return {
@@ -454,6 +459,25 @@ export async function fetchOAuthProviderEnabled(
 }
 
 /**
+ * Runs an optional provider check. Only a clear "no" counts: when the check is
+ * missing, can't tell, or throws, sign-in goes ahead.
+ * @param checkProvider Check that the provider is turned on, if any
+ * @param provider "google" or "apple"
+ * @returns True only when Supabase says the provider is off
+ */
+async function isTurnedOff(
+  checkProvider: CheckOAuthProvider | undefined,
+  provider: OAuthProvider
+): Promise<boolean> {
+  if (!checkProvider) return false;
+  try {
+    return (await checkProvider(provider)) === false;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Signs in through the provider's web page (Google everywhere, Apple off iOS).
  * `signInWithOAuth` only builds a URL, so a provider that is turned off would
  * otherwise show up as a raw error page in the browser; `checkProvider` catches
@@ -474,16 +498,7 @@ export async function signInWithOAuthProvider(
   checkProvider?: CheckOAuthProvider
 ): Promise<AuthResult> {
   if (!client) return NOT_CONFIGURED;
-
-  if (checkProvider) {
-    let enabled: boolean | null = null;
-    try {
-      enabled = await checkProvider(provider);
-    } catch {
-      // Can't tell, so let the browser try.
-    }
-    if (enabled === false) return providerDisabled(provider);
-  }
+  if (await isTurnedOff(checkProvider, provider)) return providerDisabled(provider);
 
   try {
     const { data, error } = await client.signInWithOAuth({
@@ -513,13 +528,17 @@ export async function signInWithOAuthProvider(
  * Signs in with the native Sign in with Apple sheet (iOS).
  * @param client Supabase auth client
  * @param requestCredential Shows the Apple sheet and returns its credential
+ * @param checkProvider Optional check that Apple is turned on, so the user
+ *   isn't sent through Face ID only to be refused; only a clear "no" stops sign-in
  * @returns Result with the new session
  */
 export async function signInWithAppleNative(
   client: AuthClient | null,
-  requestCredential: RequestAppleCredential
+  requestCredential: RequestAppleCredential,
+  checkProvider?: CheckOAuthProvider
 ): Promise<AuthResult> {
   if (!client) return NOT_CONFIGURED;
+  if (await isTurnedOff(checkProvider, "apple")) return providerDisabled("apple");
 
   let credential: Awaited<ReturnType<RequestAppleCredential>>;
   try {

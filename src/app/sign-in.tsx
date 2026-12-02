@@ -206,32 +206,36 @@ export default function SignInScreen(): JSX.Element {
         </View>
 
         <View style={STYLES.socialRow}>
-          <Pressable
-            onPress={() => run("apple", signInWithApple)}
-            disabled={disabled}
-            style={({ pressed }) => [
-              STYLES.socialButton,
-              STYLES.appleButton,
-              pressed && STYLES.pressed,
-              disabled && STYLES.disabled,
-            ]}
-          >
-            {busy === "apple" ? (
-              <ActivityIndicator color="white" />
-            ) : (
-              <>
-                <AppleIcon size={18} color="#FFFFFF" />
-                <Text
-                  style={[STYLES.socialText, STYLES.appleText]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.8}
-                >
-                  Continue with Apple
-                </Text>
-              </>
-            )}
-          </Pressable>
+          {/* Apple's web sign-in (Android, web) needs a paid Apple Developer
+              account, so Apple is only offered with its native iOS sheet. */}
+          {Platform.OS === "ios" && (
+            <Pressable
+              onPress={() => run("apple", signInWithApple)}
+              disabled={disabled}
+              style={({ pressed }) => [
+                STYLES.socialButton,
+                STYLES.appleButton,
+                pressed && STYLES.pressed,
+                disabled && STYLES.disabled,
+              ]}
+            >
+              {busy === "apple" ? (
+                <ActivityIndicator color="white" />
+              ) : (
+                <>
+                  <AppleIcon size={18} color="#FFFFFF" />
+                  <Text
+                    style={[STYLES.socialText, STYLES.appleText]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
+                    Continue with Apple
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          )}
 
           <Pressable
             onPress={() => run("google", signInWithGoogle)}

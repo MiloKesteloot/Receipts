@@ -97,10 +97,12 @@ const ACTIONS: Omit<AuthContextValue, "session" | "isLoading" | "updateDisplayNa
       openAuthSession,
       providerCheck
     ),
-  // Native sheet on iOS; Apple's web sign-in on Android and web.
+  // Native sheet on iOS; Apple's web sign-in on Android and web. The sign-in
+  // screen only offers Apple on iOS, since the web flow needs a paid Apple
+  // Developer account (Services ID and key) the project doesn't have yet.
   signInWithApple: () =>
     Platform.OS === "ios"
-      ? auth.signInWithAppleNative(CLIENT, requestAppleCredential)
+      ? auth.signInWithAppleNative(CLIENT, requestAppleCredential, providerCheck)
       : auth.signInWithOAuthProvider(
           CLIENT,
           "apple",
