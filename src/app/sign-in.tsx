@@ -258,27 +258,31 @@ export default function SignInScreen(): JSX.Element {
             </View>
 
             <View style={styles.socialRow}>
-              <ScalePressable
-                onPress={() => run("apple", signInWithApple)}
-                disabled={disabled}
-                style={[styles.socialButton, styles.appleButton, disabled && styles.disabled]}
-              >
-                {busy === "apple" ? (
-                  <ActivityIndicator color={palette.onAccent} />
-                ) : (
-                  <>
-                    <AppleIcon size={18} color={palette.bg} />
-                    <Text
-                      style={[styles.socialText, styles.appleText]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.8}
-                    >
-                      Continue with Apple
-                    </Text>
-                  </>
-                )}
-              </ScalePressable>
+              {/* Apple's web sign-in (Android, web) needs a paid Apple Developer
+                  account, so Apple is only offered with its native iOS sheet. */}
+              {Platform.OS === "ios" && (
+                <ScalePressable
+                  onPress={() => run("apple", signInWithApple)}
+                  disabled={disabled}
+                  style={[styles.socialButton, styles.appleButton, disabled && styles.disabled]}
+                >
+                  {busy === "apple" ? (
+                    <ActivityIndicator color={palette.onAccent} />
+                  ) : (
+                    <>
+                      <AppleIcon size={18} color={palette.bg} />
+                      <Text
+                        style={[styles.socialText, styles.appleText]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                      >
+                        Continue with Apple
+                      </Text>
+                    </>
+                  )}
+                </ScalePressable>
+              )}
 
               <ScalePressable
                 onPress={() => run("google", signInWithGoogle)}
