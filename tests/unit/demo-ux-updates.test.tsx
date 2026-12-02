@@ -4,7 +4,7 @@
  * - Sign-in/create-account password visibility toggle and display name field
  * - Group screen invite code display & share button
  * - CreateGroupForm closing flow callback without lingering InviteCodeCard
- * - BottomTabBar custom navigation bubble and PlaceholderScreen rendering
+ * - BottomTabBar custom navigation bubble
  */
 
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
@@ -20,7 +20,6 @@ import SignInScreen from "@/app/sign-in";
 import { BottomTabBar } from "@/components/bottom-tab-bar";
 import { ClaimantBadge } from "@/components/claimant-badge";
 import { CreateGroupForm } from "@/components/create-group-form";
-import { PlaceholderScreen } from "@/components/placeholder-screen";
 import { createGroup } from "@/lib/create-group";
 import { loadGroupDetail, type GroupDetail } from "@/lib/group-data";
 
@@ -234,8 +233,8 @@ describe("CreateGroupForm: hands off immediately via onCreated", () => {
   });
 });
 
-describe("BottomTabBar and PlaceholderScreen", () => {
-  it("renders all five tabs, highlights the active tab, and switches routes on press", async () => {
+describe("BottomTabBar", () => {
+  it("US-4.6-T-1: shows only the Home, Stats, and Account tabs, highlights the active tab, and switches routes on press", async () => {
     /** Props inferred directly from Expo Router Tabs. */
     type TabBarProps = Parameters<
       NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
@@ -246,15 +245,11 @@ describe("BottomTabBar and PlaceholderScreen", () => {
     const routes = [
       { key: "home-key", name: "(home)" },
       { key: "stats-key", name: "stats" },
-      { key: "payments-key", name: "payments" },
-      { key: "settings-key", name: "settings" },
       { key: "account-key", name: "account" },
     ];
     const titles: Record<string, string> = {
       "home-key": "Home",
       "stats-key": "Stats",
-      "payments-key": "Payments",
-      "settings-key": "Settings",
       "account-key": "Account",
     };
     const descriptors = Object.fromEntries(
@@ -264,7 +259,7 @@ describe("BottomTabBar and PlaceholderScreen", () => {
       ])
     ) as unknown as TabBarProps["descriptors"];
 
-    const { getByText, getByRole, getAllByRole } = await render(
+    const { getByText, queryByText, getByRole, getAllByRole } = await render(
       <BottomTabBar
         state={{ index: 0, routes }}
         descriptors={descriptors}
@@ -274,12 +269,12 @@ describe("BottomTabBar and PlaceholderScreen", () => {
       />
     );
 
-    expect(getAllByRole("tab")).toHaveLength(5);
+    expect(getAllByRole("tab")).toHaveLength(3);
     expect(getByText("Home")).toBeTruthy();
     expect(getByText("Stats")).toBeTruthy();
-    expect(getByText("Payments")).toBeTruthy();
-    expect(getByText("Settings")).toBeTruthy();
     expect(getByText("Account")).toBeTruthy();
+    expect(queryByText("Payments")).toBeNull();
+    expect(queryByText("Settings")).toBeNull();
     expect(getByRole("tab", { name: "Home" }).props.accessibilityState).toEqual({
       selected: true,
     });
@@ -288,19 +283,34 @@ describe("BottomTabBar and PlaceholderScreen", () => {
     expect(navigateToTab).toHaveBeenCalledWith("stats-key");
   });
 
-  it("renders themed placeholder copy without a Coming soon eyebrow", async () => {
-    const { getByText, queryByText } = await render(
-      <PlaceholderScreen
-        title="Stats"
-        description="Spending breakdown and trends will appear here."
+  it("US-4.6-T-1: hides routes that are not real tabs, such as the removed Payments and Settings", async () => {
+    /** Props inferred directly from Expo Router Tabs. */
+    type TabBarProps = Parameters<
+      NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
+    >[0];
+
+    const routes = [
+      { key: "home-key", name: "(home)" },
+      { key: "payments-key", name: "payments" },
+      { key: "settings-key", name: "settings" },
+    ];
+    const descriptors = Object.fromEntries(
+      routes.map((route) => [route.key, { options: {} }])
+    ) as unknown as TabBarProps["descriptors"];
+
+    const { getAllByRole, queryByText } = await render(
+      <BottomTabBar
+        state={{ index: 0, routes }}
+        descriptors={descriptors}
+        emitter={{ emit: jest.fn() } as unknown as TabBarProps["emitter"]}
+        navigateToTab={jest.fn()}
+        insets={{ top: 0, right: 0, bottom: 16, left: 0 }}
       />
     );
 
-    expect(queryByText("Coming soon")).toBeNull();
-    expect(getByText("Stats placeholder")).toBeTruthy();
-    expect(
-      getByText("Spending breakdown and trends will appear here.")
-    ).toBeTruthy();
+    expect(getAllByRole("tab")).toHaveLength(1);
+    expect(queryByText("Payments")).toBeNull();
+    expect(queryByText("Settings")).toBeNull();
   });
 });
 

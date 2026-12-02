@@ -6,9 +6,11 @@ import {
   Modal,
   Platform,
   ScrollView,
+  type StyleProp,
   Text,
   TextInput,
   View,
+  type ViewStyle,
 } from "react-native";
 
 import { CloseIcon } from "@/components/icons";
@@ -27,10 +29,85 @@ import {
   type ReceiptDraft,
   type ReceiptItemDraft,
 } from "@/lib/receipt-form";
+import {
+  nextPriceTextFromDigits,
+  priceDigits,
+  priceDisplay,
+} from "@/lib/price-input";
 import type { ReceiptCheck } from "@/lib/scan-receipt";
 import { createThemedStyles, useTheme } from "@/lib/theme";
 
 type SaveHandler = (draft: ReceiptDraft) => Promise<string | null>;
+
+type PriceInputProps = {
+  /** Stored draft value, such as "12.50" or "". */
+  value: string;
+  /** Called with the new stored value. */
+  onChange: (value: string) => void;
+  accessibilityLabel: string;
+  /** Highlights the border for low-confidence scans. */
+  lowConfidence: boolean;
+  /** Size and placement of the field, such as a fixed width. */
+  containerStyle?: StyleProp<ViewStyle>;
+};
+
+/**
+ * Cents-first price field (US 4.6): digits fill in from the right on a
+ * number pad.
+ *
+ * Overlay pattern: a controlled TextInput paints each keystroke natively
+ * before React sends back the corrected value, so a formatted input would
+ * flash "$12.505" for one frame before showing "$125.05". Here the input
+ * holds only the raw digits (transparent text, no caret), so a typed digit is
+ * already correct and never needs fixing. A Text on top draws the formatted
+ * amount.
+ * @param props Component props
+ * @param props.value Stored draft value
+ * @param props.onChange Called with the new stored value
+ * @param props.accessibilityLabel Field label for screen readers and tests
+ * @param props.lowConfidence Highlights the border for low-confidence scans
+ * @param props.containerStyle Size and placement of the field
+ * @returns JSX element
+ */
+function PriceInput({
+  value,
+  onChange,
+  accessibilityLabel,
+  lowConfidence,
+  containerStyle,
+}: PriceInputProps): JSX.Element {
+  const styles = useStyles();
+  const inputDigits = priceDigits(value);
+  const formatted = priceDisplay(value);
+  const overlayText = formatted === "" ? "$0.00" : formatted;
+
+  return (
+    <View style={containerStyle}>
+      <TextInput
+        value={inputDigits}
+        onChangeText={(text) => onChange(nextPriceTextFromDigits(value, text))}
+        selection={{ start: inputDigits.length, end: inputDigits.length }}
+        caretHidden
+        accessibilityLabel={accessibilityLabel}
+        accessibilityValue={{ text: overlayText }}
+        keyboardType="number-pad"
+        style={[styles.input, styles.priceEntry, lowConfidence && styles.lowConfidenceInput]}
+      />
+      {/* The input's accessibility value announces the amount, so screen readers skip this. */}
+      <View pointerEvents="none" style={styles.priceOverlay}>
+        <Text
+          testID={`${accessibilityLabel} amount`}
+          numberOfLines={1}
+          importantForAccessibility="no"
+          accessibilityElementsHidden
+          style={[styles.priceAmount, formatted === "" && styles.pricePlaceholder]}
+        >
+          {overlayText}
+        </Text>
+      </View>
+    </View>
+  );
+}
 
 type AddReceiptModalProps = {
   visible: boolean;
@@ -256,18 +333,12 @@ export function AddReceiptModal({
                     lowConfidence && styles.lowConfidenceInput,
                   ]}
                 />
-                <TextInput
+                <PriceInput
                   value={item.price}
-                  onChangeText={(text) => updateItem(item.id, "price", text)}
+                  onChange={(text) => updateItem(item.id, "price", text)}
                   accessibilityLabel={`Item ${i + 1} price`}
-                  placeholder="0.00"
-                  placeholderTextColor={palette.placeholder}
-                  keyboardType="decimal-pad"
-                  style={[
-                    styles.input,
-                    styles.itemPrice,
-                    lowConfidence && styles.lowConfidenceInput,
-                  ]}
+                  lowConfidence={lowConfidence}
+                  containerStyle={styles.itemPrice}
                 />
                 {items.length > 1 ? (
                   <ScalePressable
@@ -294,24 +365,37 @@ export function AddReceiptModal({
 
           <Text style={styles.sectionLabel}>Tax and tip</Text>
           <View style={styles.taxRow}>
-            <TextInput
-              value={tax}
-              onChangeText={setTax}
-              accessibilityLabel="Tax"
-              placeholder="Tax"
-              placeholderTextColor={palette.placeholder}
-              keyboardType="decimal-pad"
-              style={[styles.input, styles.taxInput, lowConfidence && styles.lowConfidenceInput]}
-            />
-            <TextInput
-              value={tip}
-              onChangeText={setTip}
-              accessibilityLabel="Tip"
-              placeholder="Tip"
-              placeholderTextColor={palette.placeholder}
-              keyboardType="decimal-pad"
-              style={[styles.input, styles.taxInput, lowConfidence && styles.lowConfidenceInput]}
-            />
+            <View style={styles.taxField}>
+              {/* The input carries the same accessibility label, so screen readers skip this one. */}
+              <Text
+                style={[styles.sectionLabel, styles.fieldLabel]}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              >
+                Tax
+              </Text>
+              <PriceInput
+                value={tax}
+                onChange={setTax}
+                accessibilityLabel="Tax"
+                lowConfidence={lowConfidence}
+              />
+            </View>
+            <View style={styles.taxField}>
+              <Text
+                style={[styles.sectionLabel, styles.fieldLabel]}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              >
+                Tip
+              </Text>
+              <PriceInput
+                value={tip}
+                onChange={setTip}
+                accessibilityLabel="Tip"
+                lowConfidence={lowConfidence}
+              />
+            </View>
           </View>
 
           {totals.invalid ? (
@@ -467,7 +551,21 @@ const useStyles = createThemedStyles((palette) => ({
   },
   divider: { borderTopWidth: 1, borderTopColor: palette.border },
   itemName: { flex: 1 },
-  itemPrice: { width: 96, textAlign: "right" },
+  itemPrice: { width: 96 },
+  /** Hidden digits under the price overlay. */
+  priceEntry: { color: "transparent", textAlign: "right" },
+  /** Covers the input, inset by its border and padding, to draw the amount. */
+  priceOverlay: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: "center",
+    paddingHorizontal: 13,
+  },
+  priceAmount: { fontSize: 16, color: palette.text, textAlign: "right" },
+  pricePlaceholder: { color: palette.placeholder },
   addItemButton: {
     alignSelf: "flex-start",
     backgroundColor: palette.accentSoft,
@@ -478,7 +576,8 @@ const useStyles = createThemedStyles((palette) => ({
   pressed: { opacity: 0.7 },
   addItemText: { fontSize: 13, fontWeight: "700", color: palette.accent },
   taxRow: { flexDirection: "row", gap: 10 },
-  taxInput: { flex: 1, textAlign: "right" },
+  taxField: { flex: 1, gap: 6 },
+  fieldLabel: { marginTop: 0 },
   error: { color: palette.error },
   summaryRow: {
     flexDirection: "row",

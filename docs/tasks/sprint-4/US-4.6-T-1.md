@@ -28,7 +28,7 @@ Serves User Story 4.6 (Release Polish): "As a member, I want the app to show onl
     - Otherwise it returns the amount as `"D.CC"` text (e.g. `"12.00"`), built with integer math only.
 - The item price, Tax, and Tip fields in the receipt form:
   - use `keyboardType="number-pad"` and the placeholder `"$0.00"`
-  - show their value with `priceDisplay` and update through `nextPriceText`, so typing `1`, `2`, `0`, `0` shows `$0.01`, `$0.12`, `$1.20`, `$12.00`, and backspace removes the last digit
+  - show their value with `priceDisplay` and update through `nextPriceTextFromDigits`, so typing `1`, `2`, `0`, `0` shows `$0.01`, `$0.12`, `$1.20`, `$12.00`, and backspace removes the last digit
   - keep the cursor at the end of the text, even if the user taps into the middle of the number
 - Opening a saved draft or a scanned receipt shows each price as `$x.xx`, and typing keeps filling in from the right (e.g. `$5.00` then `1` → `$50.01`).
 - Submitting or saving a draft sends the same `"D.CC"` text, so the stored `amount_cents` matches the amount on screen.
